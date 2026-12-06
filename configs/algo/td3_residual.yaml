@@ -1,0 +1,17 @@
+# 横向对比方案：物理基线 PD + 2×256 残差 TD3（继承 sac_residual 共享环境、奖励与底座物理真源）
+_base_: ./sac_residual.yaml
+
+algo:
+  name: td3_residual
+  algorithm: td3
+  residual_mode: true
+  base_controller: pd
+  alpha_scale: 0.5
+  alpha_force_n: 0.25
+  alpha_torque_nm: 0.01
+  train:
+    auto_entropy_tuning: false
+    policy_delay: 2
+    target_policy_noise: 0.2
+    target_noise_clip: 0.5
+    exploration_noise_std: 0.1

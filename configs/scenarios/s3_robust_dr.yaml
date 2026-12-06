@@ -1,0 +1,36 @@
+# 工况三（S3）：地球 J2 摄动、重力梯度力矩、周期复合外扰、突加外部扰动与 ±15% 质量/惯量摄动
+_base_: ../base_microsat.yaml
+
+scenario:
+  id: s3_robust_dr
+  name: 多源外扰与±15%质量惯量摄动鲁棒性
+  description: 注入地球 J2 摄动、重力梯度力矩、周期复合外扰、突加阶跃外扰及 ±15% 质量与转动惯量摄动，执行 20 组蒙特卡洛鲁棒性评测
+  monte_carlo_runs: 20
+  initial_error:
+    position_o_m: [8.0, -10.0, 5.0]
+    velocity_o_mps: [0.08, -0.06, 0.04]
+    attitude_euler_deg: [30.0, -25.0, 20.0]
+    omega_b_rad_s: [0.02, -0.02, 0.015]
+
+perturbation:
+  # 严格对齐开题报告表 1 与文献 [13]：±15% 质量与惯量参数摄动
+  mass_scale_range: [0.85, 1.15]
+  inertia_scale_range: [0.85, 1.15]
+  offdiag_perturbation_ratio: 0.15
+
+disturbances:
+  enable_j2: true
+  enable_gravity_gradient: true
+  enable_periodic_external: true
+  periodic_force_amp_n: [0.008, 0.008, 0.006]
+  periodic_torque_amp_nm: [0.0008, 0.0008, 0.0006]
+  periodic_freq_rad_s: 0.05
+  enable_step_disturbance: true
+  step_start_s: 60.0
+  step_duration_s: 20.0
+  step_force_n: [0.03, -0.02, 0.015]
+  step_torque_nm: [0.002, -0.0015, 0.001]
+  enable_target_maneuver: false
+
+simulation:
+  duration_s: 240.0

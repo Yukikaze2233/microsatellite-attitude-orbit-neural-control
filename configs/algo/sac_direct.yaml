@@ -1,0 +1,14 @@
+# 消融对比方案（黄金四方对照组④）：纯零起点端到端直驱 SAC（关闭残差模式与 PD 基线，全幅值控制）
+_base_: ./sac_residual.yaml
+
+algo:
+  name: sac_direct
+  algorithm: sac
+  residual_mode: false
+  base_controller: null
+  alpha_scale: 1.0
+  alpha_force_n: 0.5
+  alpha_torque_nm: 0.02
+  network:
+    zero_init_output: false
+    init_log_std_bias: 0.0

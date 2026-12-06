@@ -1,0 +1,13 @@
+# 经典解耦 PD 控制器配置（黄金四方对照组①，亦作为残差 RL 物理基线 u_base）
+_base_: ../base_microsat.yaml
+
+algo:
+  name: pd
+  category: classic
+  residual_mode: false
+  params:
+    kp_pos: [0.04, 0.04, 0.04]
+    kd_pos: [1.6, 1.6, 1.6]
+    kp_att: [0.06, 0.075, 0.09]
+    kd_att: [0.20, 0.25, 0.30]
+    use_cw_feedforward: true

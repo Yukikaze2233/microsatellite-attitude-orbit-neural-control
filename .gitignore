@@ -1,0 +1,36 @@
+# 虚拟环境与 Python 编译缓存
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 测试、静态检查与打包产物
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# 编辑器与操作系统杂项
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
+
+# 仿真轨迹、训练日志与评测产物（仅保留目录占位符）
+results/*
+!results/.gitkeep
+*.npz
+*.tfevents*
+
+# 模型权重：默认忽略全部中间权重，精准放行 checkpoints/release/ 下的交付 .pt 与 .gitkeep
+*.pt
+*.pth
+checkpoints/*
+!checkpoints/release/
+checkpoints/release/*
+!checkpoints/release/.gitkeep
+!checkpoints/release/*.pt

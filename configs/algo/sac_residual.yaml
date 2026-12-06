@@ -1,0 +1,46 @@
+# 主方案：物理基线 PD + 2×256 残差 SAC（Zero-Init + 4 阶段课程学习 + ±15% 领域随机化）
+_base_: ../base_microsat.yaml
+
+algo:
+  name: sac_residual
+  algorithm: sac
+  category: neural_rl
+  residual_mode: true
+  base_controller: pd
+  # 残差权威比例 alpha_scale = 0.5 -> alpha = [0.25 N × 3, 0.01 N·m × 3]
+  alpha_scale: 0.5
+  alpha_force_n: 0.25
+  alpha_torque_nm: 0.01
+  network:
+    obs_dim: 15
+    act_dim: 6
+    hidden_dims: [256, 256]
+    activation: relu
+    output_activation: tanh
+    zero_init_output: true
+    init_log_std_bias: -2.0
+  reward:
+    # 式 (5) 无量纲多目标稠密奖励权重
+    w_r: 2.0
+    k_r: 0.1
+    w_theta: 2.0
+    k_theta: 2.0
+    w_v: 0.2
+    w_omega: 0.5
+    w_u: 0.05
+    w_du: 0.02
+  train:
+    total_steps: 500000
+    batch_size: 256
+    buffer_size: 1000000
+    gamma: 0.99
+    tau: 0.005
+    actor_lr: 3.0e-4
+    critic_lr: 3.0e-4
+    alpha_lr: 3.0e-4
+    auto_entropy_tuning: true
+    warmup_steps: 5000
+    eval_interval_steps: 10000
+    curriculum_enabled: true
+    domain_randomization_enabled: true
+    seeds: [42, 101, 2026]

@@ -1,0 +1,22 @@
+# 工况一（S1）：标称初始偏差下的定点悬停与 50 m × 100 m 2:1 椭圆绕飞跟踪
+_base_: ../base_microsat.yaml
+
+scenario:
+  id: s1_nominal
+  name: 标称悬停与2:1椭圆绕飞跟踪
+  description: 标称初始位姿偏差下的定点悬停与 50 m × 100 m 2:1 自然绕飞椭圆跟踪及持续目标视线指向（无额外外扰与参数摄动）
+  monte_carlo_runs: 1
+  initial_error:
+    position_o_m: [2.0, -3.0, 1.5]
+    velocity_o_mps: [0.02, -0.02, 0.01]
+    attitude_euler_deg: [8.0, -6.0, 5.0]
+    omega_b_rad_s: [0.005, -0.005, 0.003]
+
+guidance:
+  trajectory_type: cw_ellipse
+  semi_minor_m: 50.0
+  semi_major_m: 100.0
+  station_keeping_point_o_m: [-50.0, 0.0, 0.0]
+
+simulation:
+  duration_s: 200.0

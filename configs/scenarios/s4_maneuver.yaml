@@ -1,0 +1,26 @@
+# 工况四（S4）：目标星机动加速条件下的动态跟踪与载荷持续指向
+_base_: ../base_microsat.yaml
+
+scenario:
+  id: s4_maneuver
+  name: 目标星机动加速动态跟踪与持续指向
+  description: 目标星在轨执行分段机动加速叠加近地环境摄动时的 6-DOF 姿轨耦合动态跟踪与光学载荷持续指向
+  monte_carlo_runs: 1
+  initial_error:
+    position_o_m: [3.0, -4.0, 2.0]
+    velocity_o_mps: [0.03, -0.03, 0.015]
+    attitude_euler_deg: [12.0, -10.0, 8.0]
+    omega_b_rad_s: [0.01, -0.008, 0.005]
+
+disturbances:
+  enable_j2: true
+  enable_gravity_gradient: true
+  enable_periodic_external: false
+  enable_step_disturbance: false
+  enable_target_maneuver: true
+  target_maneuver_start_s: 40.0
+  target_maneuver_duration_s: 30.0
+  target_maneuver_accel_o_mps2: [0.004, 0.008, -0.003]
+
+simulation:
+  duration_s: 240.0

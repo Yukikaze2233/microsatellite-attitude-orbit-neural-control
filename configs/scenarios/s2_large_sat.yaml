@@ -1,0 +1,16 @@
+# 工况二（S2）：大初始位置与大角度姿态偏差叠加 0.5 N / 0.02 N·m 执行器深度硬饱和
+_base_: ../base_microsat.yaml
+
+scenario:
+  id: s2_large_sat
+  name: 大位姿初偏与执行器深度硬饱和
+  description: 大初始位置偏差与大角度姿态初偏（约110度）叠加推力 0.5 N 与飞轮力矩 0.02 N·m 深度硬饱和及四元数防退绕考验
+  monte_carlo_runs: 1
+  initial_error:
+    position_o_m: [25.0, -30.0, 15.0]
+    velocity_o_mps: [0.25, -0.20, 0.10]
+    attitude_euler_deg: [110.0, -35.0, 45.0]
+    omega_b_rad_s: [0.06, -0.05, 0.04]
+
+simulation:
+  duration_s: 300.0
