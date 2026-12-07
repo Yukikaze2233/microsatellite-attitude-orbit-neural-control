@@ -75,10 +75,10 @@ python -c "import torch; print('PyTorch:', torch.__version__, '| CUDA:', torch.c
 
 | 状态 | 里程碑 | 计划窗口 | 核心交付与验收门禁 |
 | :---: | :--- | :--- | :--- |
-| [x] | **M0 工程脚手架与配置真源** | 2026-12-10 ～ 2027-01-10 | 仓库布局、`pyproject.toml`、`.gitignore`、分层 YAML、强类型 `config_loader` 与 M0 冒烟单测 |
-| [ ] | **M1 6-DOF 物理底座与 TRIAD 制导** | 2027-01-10 ～ 2027-02-02 | `core` 数学/契约补全、`dynamics`、`guidance` 与 T1–T5 物理守恒单测全绿 |
+| [x] | **M0 工程脚手架与配置真源** | 2026-12-10 ～ 2027-01-10 | 仓库布局、`pyproject.toml`、`.gitignore`、分层 YAML、强类型 `config_loader` 与 M0 冒烟单测（`v0.0-scaffold`） |
+| [x] | **M1 6-DOF 物理底座与 TRIAD 制导** | 2027-01-10 ～ 2027-02-02 | `core` 数学/契约补全、`dynamics`、`guidance` 与 T1–T5 物理守恒单测 46/46 全绿（`v0.1-physics-verified`） |
 | [ ] | **M2 经典基线与 RL 算法骨架** | 2027-02-03 ～ 2027-02-28 | PD / SMC / OSQP-MPC 整定与 T6 单测、`envs` 与 `training` 10 步训练烟雾测试 |
-| [ ] | **M3 课程训练、域随机化与消融冻结** | 2027-03-01 ～ 2027-03-31 | RTX 4060 4 阶段课程 + ±15% DR 多 Seed 训练，归档 `checkpoints/release/*.pt` |
+| [ ] | **M3 课程训练、域随机化与消融冻结** | 2027-03-01 ～ 2027-03-31 | 云端 GPU 租卡 / CUDA 4 阶段课程 + ±15% DR 多 Seed 训练，归档 `checkpoints/release/*.pt` |
 | [ ] | **M4 黄金四方评测与 300 DPI 出图** | 2027-04-01 ～ 2027-04-15 | 4 工况 × 5(+1) 控制器 + S3 20 组 MC + CPU 单线程测速、全套论文图表与三线表 |
 | [ ] | **M5 归档封版与论文答辩** | 2027-04-16 ～ 2027-06-04 | 洁净环境一键复现验证、论文定稿查重与答辩演示 |
 
