@@ -85,9 +85,9 @@ warn_unreachable = true
 disallow_any_generics = true
 
 [[tool.mypy.overrides]]
-module = ["osqp.*", "scipy.*", "matplotlib.*"]
+module = ["osqp", "osqp.*", "scipy.*", "matplotlib.*"]
 ignore_missing_imports = true
-follow_untyped_imports = true
+follow_imports = "skip"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
