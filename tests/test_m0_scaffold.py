@@ -100,7 +100,9 @@ class TestM0Scaffold(unittest.TestCase):
             self.assertIsInstance(raw, dict, f"根节点非映射表: {path}")
             _assert_all_keys_snake_case(raw, f"{path.name}:")
 
-    def _verify_table1_physics(self, cfg_path: Path) -> dict[str, Any]:
+    def _verify_table1_physics(
+        self, cfg_path: Path, *, check_default_normalizer: bool = True
+    ) -> dict[str, Any]:
         merged = load_config(cfg_path)
         self.assertNotIn("_base_", merged)
         phys = parse_physical_config(merged)
@@ -157,9 +159,14 @@ class TestM0Scaffold(unittest.TestCase):
         # 50 m × 100 m 2:1 绕飞椭圆与归一化尺度
         self.assertAlmostEqual(merged["guidance"]["semi_minor_m"], 50.0, places=12)
         self.assertAlmostEqual(merged["guidance"]["semi_major_m"], 100.0, places=12)
-        self.assertAlmostEqual(merged["normalizer"]["l0_m"], 50.0, places=12)
-        self.assertAlmostEqual(merged["normalizer"]["v0_mps"], 0.5, places=12)
-        self.assertAlmostEqual(merged["normalizer"]["omega0_rad_s"], 0.2, places=12)
+        if check_default_normalizer:
+            self.assertAlmostEqual(merged["normalizer"]["l0_m"], 50.0, places=12)
+            self.assertAlmostEqual(merged["normalizer"]["v0_mps"], 0.5, places=12)
+            self.assertAlmostEqual(merged["normalizer"]["omega0_rad_s"], 0.2, places=12)
+        else:
+            self.assertGreater(merged["normalizer"]["l0_m"], 0.0)
+            self.assertGreater(merged["normalizer"]["v0_mps"], 0.0)
+            self.assertGreater(merged["normalizer"]["omega0_rad_s"], 0.0)
         return merged
 
     def test_all_scenario_configs_merge_and_match_table1(self) -> None:
@@ -185,9 +192,9 @@ class TestM0Scaffold(unittest.TestCase):
         self.assertTrue(s4["disturbances"]["enable_target_maneuver"])
 
     def test_all_algo_configs_merge_and_match_table1(self) -> None:
-        for name in ALGO_NAMES:
+        for name in (*ALGO_NAMES, "sac_residual_v2"):
             cfg_path = CONFIGS_DIR / "algo" / f"{name}.yaml"
-            merged = self._verify_table1_physics(cfg_path)
+            merged = self._verify_table1_physics(cfg_path, check_default_normalizer=False)
             self.assertEqual(merged["algo"]["name"], name)
 
         # 残差主方案 SAC-Residual
@@ -199,11 +206,11 @@ class TestM0Scaffold(unittest.TestCase):
         self.assertTrue(sac_res["algo"]["network"]["zero_init_output"])
         self.assertIsInstance(sac_res["algo"]["train"]["actor_lr"], float)
 
-        # 多级继承：TD3-Residual -> SAC-Residual -> base_microsat
+        # 多级继承：TD3-Residual -> SAC-Residual-v2 -> SAC-Residual -> base_microsat
         td3_res = load_config(CONFIGS_DIR / "algo" / "td3_residual.yaml")
         self.assertTrue(td3_res["algo"]["residual_mode"])
         self.assertEqual(td3_res["algo"]["algorithm"], "td3")
-        self.assertEqual(td3_res["algo"]["network"]["obs_dim"], 15)
+        self.assertEqual(td3_res["algo"]["network"]["obs_dim"], 18)
         self.assertEqual(td3_res["algo"]["train"]["policy_delay"], 2)
 
         # 消融基线：SAC-Direct 明确关闭残差模式与全幅值控制

@@ -109,6 +109,7 @@ class WeavingEvasion:
     amplitude_o: Sequence[float] | Vec3 = (0.006, 0.010, 0.004)
     freq_rad_s: Sequence[float] | Vec3 = (0.04, 0.03, 0.05)
     start_s: float = 0.0
+    end_s: float | None = None
     max_accel_mps2: float = 0.018
     randomize_phase: bool = False
     _amp: Vec3 = field(init=False, repr=False)
@@ -130,7 +131,7 @@ class WeavingEvasion:
 
     def accel_o(self, t: float, state: State6DOF, config: MicroSatConfig) -> Vec3:
         del state, config
-        if t < self.start_s:
+        if t < self.start_s or (self.end_s is not None and t > self.end_s):
             return _ZERO3
         tau = t - self.start_s
         raw = self._amp * np.sin(self._freq * tau + self._phase)
@@ -152,6 +153,7 @@ class RuleBasedReactiveEvasion:
     cross_weight: float = 0.75
     retreat_weight: float = 0.65
     start_s: float = 0.0
+    end_s: float | None = None
     switch_period_s: float = 45.0
     _sign: float = field(init=False, default=1.0, repr=False)
 
@@ -169,7 +171,7 @@ class RuleBasedReactiveEvasion:
 
     def accel_o(self, t: float, state: State6DOF, config: MicroSatConfig) -> Vec3:
         del config
-        if t < self.start_s:
+        if t < self.start_s or (self.end_s is not None and t > self.end_s):
             return _ZERO3
         r_rel = state.r_o  # r_c - r_t
         dist = float(np.linalg.norm(r_rel))

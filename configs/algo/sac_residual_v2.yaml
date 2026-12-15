@@ -44,6 +44,7 @@ algo:
     critic_lr: 1.0e-3
     alpha_lr: 3.0e-4
     init_alpha: 0.01
+    eq_anchor_weight: 2.0
     warmup_steps: 600
     actor_warmup_steps: 1200
     stage_critic_warmup_steps: 400

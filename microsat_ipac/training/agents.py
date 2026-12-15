@@ -97,6 +97,7 @@ class AgentConfig:
     auto_entropy_tuning: bool = True
     init_alpha: float = 0.2
     grad_clip_norm: float = 10.0
+    eq_anchor_weight: float = 0.0
     # TD3 专属参数
     policy_delay: int = 2
     target_policy_noise: float = 0.2
@@ -108,8 +109,8 @@ class AgentConfig:
             raise ValueError("obs_dim / act_dim 必须 >= 1 且 hidden_dims 不能为空。")
         if not (0.0 < self.gamma <= 1.0) or not (0.0 < self.tau <= 1.0):
             raise ValueError("gamma 与 tau 必须位于 (0, 1]。")
-        if self.policy_delay < 1 or self.grad_clip_norm <= 0.0:
-            raise ValueError("policy_delay 必须 >= 1 且 grad_clip_norm 必须 > 0。")
+        if self.policy_delay < 1 or self.grad_clip_norm <= 0.0 or self.eq_anchor_weight < 0.0:
+            raise ValueError("policy_delay >= 1、grad_clip_norm > 0 且 eq_anchor_weight >= 0。")
 
     @classmethod
     def from_algo_section(cls, algo_sec: dict[str, Any]) -> AgentConfig:
@@ -133,6 +134,7 @@ class AgentConfig:
             auto_entropy_tuning=bool(trn.get("auto_entropy_tuning", True)),
             init_alpha=float(trn.get("init_alpha", 0.2)),
             grad_clip_norm=float(trn.get("grad_clip_norm", 10.0)),
+            eq_anchor_weight=float(trn.get("eq_anchor_weight", 0.0)),
             policy_delay=int(trn.get("policy_delay", 2)),
             target_policy_noise=float(trn.get("target_policy_noise", 0.2)),
             target_noise_clip=float(trn.get("target_noise_clip", 0.5)),
@@ -180,6 +182,11 @@ class SACAgent:
             if cfg.auto_entropy_tuning
             else None
         )
+        # 标称零误差零机动平衡点观测 s_eq（用于残差策略平衡点保零正则化，u_los_b = [1, 0, 0]）
+        eq_obs = torch.zeros((1, cfg.obs_dim), dtype=torch.float32, device=self.device)
+        if cfg.obs_dim >= 15:
+            eq_obs[0, 12] = 1.0
+        self._eq_obs: Tensor = eq_obs
 
     @property
     def algorithm(self) -> str:
@@ -232,6 +239,9 @@ class SACAgent:
                 new_act, log_prob = self.actor.sample(batch.obs)
                 q_pi = self.critic.q_min(batch.obs, new_act)
                 actor_loss = (alpha_t * log_prob - q_pi).mean()
+                if self.cfg.eq_anchor_weight > 0.0:
+                    eq_mean, _ = self.actor.forward(self._eq_obs)
+                    actor_loss = actor_loss + self.cfg.eq_anchor_weight * eq_mean.pow(2).mean()
                 _optimizer_step(
                     actor_loss,
                     self.actor_opt,
@@ -277,10 +287,16 @@ class SACAgent:
         self.critic_target.load_state_dict(state["critic_target"])
         self.actor_opt.load_state_dict(state["actor_opt"])
         self.critic_opt.load_state_dict(state["critic_opt"])
+        for pg in self.actor_opt.param_groups:
+            pg["lr"] = self.cfg.actor_lr
+        for pg in self.critic_opt.param_groups:
+            pg["lr"] = self.cfg.critic_lr
         with torch.no_grad():
             self.log_alpha.fill_(float(state["log_alpha"]))
         if self.alpha_opt is not None and state.get("alpha_opt") is not None:
             self.alpha_opt.load_state_dict(state["alpha_opt"])
+            for pg in self.alpha_opt.param_groups:
+                pg["lr"] = self.cfg.alpha_lr
 
 
 class TD3Agent:

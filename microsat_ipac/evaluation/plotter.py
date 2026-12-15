@@ -61,6 +61,7 @@ _CONTROLLER_STYLE_MAP: dict[str, tuple[str, str, float]] = {
     "smc": ("#E69F00", "-.", 1.7),
     "mpc": ("#009E73", "--", 1.8),
     "sac_residual": ("#D55E00", "-", 2.0),
+    "sac_residual_v2": ("#D55E00", "-", 2.0),
     "td3_residual": ("#CC79A7", "-", 1.9),
     "sac_direct": ("#56B4E9", ":", 1.8),
     "rl_policy": ("#D55E00", "-", 2.0),
@@ -71,6 +72,7 @@ _CONTROLLER_LABELS: dict[str, str] = {
     "smc": "滑模控制 (SMC)",
     "mpc": "模型预测控制 (MPC)",
     "sac_residual": "残差 SAC",
+    "sac_residual_v2": "残差 SAC (v2)",
     "td3_residual": "残差 TD3",
     "sac_direct": "直驱 SAC",
     "rl_policy": "残差 RL 策略",
@@ -833,16 +835,19 @@ class PaperPlotter:
                     legend_handles.append(bars[0])
                     legend_labels.append(_controller_label(ctrl))
 
+                rotate_lbl = 90 if n_ctrl >= 5 else (55 if n_ctrl >= 4 else 0)
+                lbl_fs = 6.4 if n_ctrl >= 5 else (7.0 if n_ctrl >= 4 else 7.6)
                 for bar_obj, v_num in zip(bars, vals, strict=True):
                     x_txt = bar_obj.get_x() + bar_obj.get_width() * 0.5
                     ax.annotate(
                         val_fmt.format(v_num),
                         xy=(x_txt, max(v_num, 0.0)),
-                        xytext=(0, 5),
+                        xytext=(0, 3 if rotate_lbl else 5),
                         textcoords="offset points",
                         ha="center",
                         va="bottom",
-                        fontsize=7.6,
+                        rotation=rotate_lbl,
+                        fontsize=lbl_fs,
                         color="#222222",
                     )
 
@@ -854,12 +859,12 @@ class PaperPlotter:
             )
             if use_log:
                 ax.set_yscale("log")
-                ax.set_ylim(min(positive_vals) * 0.5, max(positive_vals) * 3.2)
+                ax.set_ylim(min(positive_vals) * 0.5, max(positive_vals) * 3.8)
             elif key == "fov_retention_rate":
-                ax.set_ylim(0.0, 118.0)
+                ax.set_ylim(0.0, 128.0 if n_ctrl >= 4 else 118.0)
             else:
                 top_val = max(all_vals) if all_vals else 1.0
-                ax.set_ylim(0.0, max(top_val * 1.24, 0.1))
+                ax.set_ylim(0.0, max(top_val * (1.34 if n_ctrl >= 4 else 1.24), 0.1))
 
             ax.set_ylabel(ylabel)
             ax.set_xticks(x_base)
@@ -872,7 +877,7 @@ class PaperPlotter:
             legend_labels,
             loc="upper center",
             bbox_to_anchor=(0.5, 0.945),
-            ncol=min(5, max(1, len(legend_labels))),
+            ncol=min(6, max(1, len(legend_labels))),
             frameon=True,
             framealpha=0.95,
             edgecolor="#CCCCCC",

@@ -1,0 +1,8 @@
+[experiment] start run_id=exp_20261215_215120_v1_2_eq_anchor_sac_residual_v2_s42 output_dir=results/exp_20261215_215120_v1_2_eq_anchor_sac_residual_v2_s42 git=dddbda4
+[eval] step=56000/63000 stage=2 sps=16.8 ret=3726.5 pos=10.10m pt=6.51deg fov=97.7% alpha=0.026 q=30.4
+[eval] step=58000/63000 stage=2 sps=18.6 ret=3722.4 pos=10.16m pt=6.70deg fov=97.6% alpha=0.027 q=43.8
+[eval] step=60000/63000 stage=2 sps=19.3 ret=3738.3 pos=9.96m pt=6.64deg fov=97.6% alpha=0.025 q=38.4 *BEST*
+[eval] step=62000/63000 stage=2 sps=19.7 ret=3709.8 pos=10.09m pt=6.88deg fov=97.6% alpha=0.028 q=39.5
+[eval] step=63000/63000 stage=2 sps=19.4 ret=3709.0 pos=10.03m pt=6.88deg fov=97.6% alpha=0.030 q=49.7
+Training finished: {'total_steps': 63000, 'episodes': 40, 'best_eval_stage': 2, 'best_eval_return': 3738.312943562238, 'best_actor_path': 'results/exp_20261215_215120_v1_2_eq_anchor_sac_residual_v2_s42/best_actor.pt', 'checkpoint_path': 'results/exp_20261215_215120_v1_2_eq_anchor_sac_residual_v2_s42/train_checkpoint.pt'}
+[experiment] finish run_id=exp_20261215_215120_v1_2_eq_anchor_sac_residual_v2_s42 status=completed duration=413.2s

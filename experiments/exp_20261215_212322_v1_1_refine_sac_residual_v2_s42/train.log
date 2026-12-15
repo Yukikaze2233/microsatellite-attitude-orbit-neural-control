@@ -1,0 +1,13 @@
+[experiment] start run_id=exp_20261215_212322_v1_1_refine_sac_residual_v2_s42 output_dir=results/exp_20261215_212322_v1_1_refine_sac_residual_v2_s42 git=dddbda4
+[eval] step=32500/55000 stage=2 sps=19.8 ret=3623.8 pos=10.03m pt=6.81deg fov=97.6% alpha=0.032 q=26.1
+[eval] step=35000/55000 stage=2 sps=19.3 ret=3656.8 pos=9.67m pt=7.09deg fov=97.6% alpha=0.030 q=23.0 *BEST*
+[eval] step=37500/55000 stage=2 sps=19.3 ret=3709.2 pos=9.69m pt=6.82deg fov=97.6% alpha=0.026 q=33.7 *BEST*
+[eval] step=40000/55000 stage=2 sps=19.6 ret=3690.1 pos=9.50m pt=6.79deg fov=97.6% alpha=0.026 q=23.5
+[eval] step=42500/55000 stage=2 sps=19.2 ret=3702.3 pos=9.62m pt=6.84deg fov=97.6% alpha=0.026 q=26.1
+[eval] step=45000/55000 stage=2 sps=18.7 ret=3725.9 pos=9.55m pt=6.67deg fov=97.7% alpha=0.027 q=28.4 *BEST*
+[eval] step=47500/55000 stage=2 sps=18.4 ret=3727.9 pos=9.70m pt=6.62deg fov=97.7% alpha=0.027 q=38.6 *BEST*
+[eval] step=50000/55000 stage=2 sps=18.2 ret=3746.6 pos=9.65m pt=6.54deg fov=97.7% alpha=0.024 q=34.6 *BEST*
+[eval] step=52500/55000 stage=2 sps=17.8 ret=3717.0 pos=9.82m pt=6.60deg fov=97.7% alpha=0.023 q=35.0
+[eval] step=55000/55000 stage=2 sps=17.6 ret=3686.3 pos=10.07m pt=6.64deg fov=97.7% alpha=0.022 q=39.0
+Training finished: {'total_steps': 55000, 'episodes': 125, 'best_eval_stage': 2, 'best_eval_return': 3746.6246565141646, 'best_actor_path': 'results/exp_20261215_212322_v1_1_refine_sac_residual_v2_s42/best_actor.pt', 'checkpoint_path': 'results/exp_20261215_212322_v1_1_refine_sac_residual_v2_s42/train_checkpoint.pt'}
+[experiment] finish run_id=exp_20261215_212322_v1_1_refine_sac_residual_v2_s42 status=completed duration=1423.8s

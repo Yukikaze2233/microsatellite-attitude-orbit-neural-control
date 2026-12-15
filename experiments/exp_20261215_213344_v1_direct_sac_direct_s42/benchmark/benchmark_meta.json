@@ -1,0 +1,33 @@
+{
+  "generated_at": "2026-12-15T22:05:52+00:00",
+  "controllers": [
+    "pd",
+    "smc",
+    "mpc",
+    "sac_direct",
+    "td3_residual",
+    "sac_residual_v2"
+  ],
+  "scenarios": [
+    "s1_nominal",
+    "s2_large_sat",
+    "s3_robust_dr",
+    "s4_evasive_eci"
+  ],
+  "duration_override_s": null,
+  "mc_runs_cap": 5,
+  "device": "cpu",
+  "training_log": "results/six_way_benchmark/sac_residual_v2_full_metrics.jsonl",
+  "runtime": {
+    "git_sha": "dddbda4",
+    "git_branch": "main",
+    "git_dirty": true,
+    "python": "3.12.16",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+    "cpu_count": 20,
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cpu",
+    "torch_threads": 1,
+    "cuda_available": false
+  }
+}

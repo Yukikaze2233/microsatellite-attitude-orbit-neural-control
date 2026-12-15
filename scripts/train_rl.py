@@ -46,6 +46,7 @@ def build_training_stack(
     eval_episodes: int = 3,
     update_every: int | None = None,
     updates_per_step: int | None = None,
+    actor_lr: float | None = None,
     initial_stage: int = 0,
     resume_from: str | Path | None = None,
     output_dir: str | Path = "results/train_run",
@@ -54,6 +55,8 @@ def build_training_stack(
     cfg_dict: dict[str, Any] = load_config(config_path)
     algo_sec: dict[str, Any] = cfg_dict.get("algo", {})
     train_sec: dict[str, Any] = algo_sec.get("train", {})
+    if actor_lr is not None:
+        train_sec["actor_lr"] = float(actor_lr)
     norm_cfg = NormalizerConfig.from_mapping(cfg_dict.get("normalizer", {}))
 
     train_env = make_env_from_config(
@@ -180,6 +183,7 @@ def main() -> None:
     parser.add_argument("--eval-episodes", type=int, default=3)
     parser.add_argument("--update-every", type=int, default=None)
     parser.add_argument("--updates-per-step", type=int, default=None)
+    parser.add_argument("--actor-lr", type=float, default=None)
     parser.add_argument("--torch-threads", type=int, default=None)
     parser.add_argument("--initial-stage", type=int, default=0)
     parser.add_argument("--resume", type=str, default=None)
@@ -257,6 +261,7 @@ def main() -> None:
             eval_episodes=args.eval_episodes,
             update_every=args.update_every,
             updates_per_step=args.updates_per_step,
+            actor_lr=args.actor_lr,
             initial_stage=args.initial_stage,
             resume_from=args.resume,
             output_dir=out_dir,

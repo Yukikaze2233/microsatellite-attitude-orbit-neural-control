@@ -161,16 +161,21 @@ class DomainRandomizer:
             weaving.reset(rng)
             return weaving
 
-        # reactive_mixed：脉冲 + 蛇形 + 规则反应式随机组合，统一物理包络限幅
+        # reactive_mixed：反应式 + 蛇形组合，35% 概率采用有限规避窗口以兼顾静默稳态零点标定
+        end_s: float | None = (
+            float(rng.uniform(80.0, 125.0)) if float(rng.random()) < 0.35 else None
+        )
         reactive = RuleBasedReactiveEvasion(
             accel_min_mps2=min(0.005, 0.4 * a_max),
             accel_max_mps2=0.85 * a_max,
             start_s=float(rng.uniform(10.0, 35.0)),
+            end_s=end_s,
             switch_period_s=float(rng.uniform(30.0, 60.0)),
         )
         weaving = WeavingEvasion(
             amplitude_o=(0.25 * a_max, 0.35 * a_max, 0.2 * a_max),
             start_s=float(rng.uniform(15.0, 45.0)),
+            end_s=end_s,
             max_accel_mps2=a_max,
             randomize_phase=True,
         )

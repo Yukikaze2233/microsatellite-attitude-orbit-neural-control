@@ -192,7 +192,8 @@ class OffPolicyTrainer:
                         -1.0, 1.0, size=self._metadata.act_dim
                     ).astype(np.float32)
             elif (
-                step <= self._start_step + self._cfg.actor_warmup_steps
+                self._start_step == 0
+                and step <= self._cfg.actor_warmup_steps
                 and self._metadata.residual_mode
             ):
                 # 初始 Critic 预热期以零均值高斯探索采集 PD 全动作域数据，消除外推盲区
