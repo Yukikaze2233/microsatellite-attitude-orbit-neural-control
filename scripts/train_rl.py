@@ -1,0 +1,170 @@
+"""云端 GPU / 本地冒烟统一离线强化学习训练入口脚本（支持 SAC / TD3 与残差 / 直驱配置）。
+
+示例用法：
+    python scripts/train_rl.py --config configs/algo/sac_residual_v2.yaml --device auto --seed 42
+    python scripts/train_rl.py --config configs/algo/td3_residual.yaml --total-steps 500000
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+from typing import Any
+
+import torch
+
+from microsat_ipac.core.config import NormalizerConfig
+from microsat_ipac.core.config_loader import load_config
+from microsat_ipac.envs.factory import make_env_from_config
+from microsat_ipac.training.agents import AgentConfig, RLAgent, SACAgent, TD3Agent
+from microsat_ipac.training.checkpoint import ReleaseMetadata
+from microsat_ipac.training.trainer import OffPolicyTrainer, TrainerConfig
+
+
+def _resolve_device(arg: str) -> torch.device:
+    if arg == "auto":
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    return torch.device(arg)
+
+
+def build_training_stack(
+    config_path: str | Path,
+    *,
+    device: str = "auto",
+    seed: int = 42,
+    orbit_model: str = "lvlh",
+    total_steps: int | None = None,
+    warmup_steps: int | None = None,
+    batch_size: int | None = None,
+    buffer_size: int | None = None,
+    eval_interval_steps: int | None = None,
+    eval_episodes: int = 3,
+    initial_stage: int = 0,
+    resume_from: str | Path | None = None,
+    output_dir: str | Path = "results/train_run",
+) -> OffPolicyTrainer:
+    """按 YAML 配置装配完整训练栈（供 CLI 与集成测试共用，零重复代码）。"""
+    cfg_dict: dict[str, Any] = load_config(config_path)
+    algo_sec: dict[str, Any] = cfg_dict.get("algo", {})
+    train_sec: dict[str, Any] = algo_sec.get("train", {})
+    norm_cfg = NormalizerConfig.from_mapping(cfg_dict.get("normalizer", {}))
+
+    train_env = make_env_from_config(
+        cfg_dict,
+        orbit_model=orbit_model,
+        initial_stage=initial_stage,
+        auto_promote_curriculum=True,
+    )
+    eval_env = make_env_from_config(
+        cfg_dict,
+        orbit_model=orbit_model,
+        initial_stage=initial_stage,
+        auto_promote_curriculum=False,
+    )
+
+    agent_cfg = AgentConfig.from_algo_section(algo_sec)
+    dev = _resolve_device(device)
+    algo_name = str(algo_sec.get("algorithm", "sac")).strip().lower()
+    agent: RLAgent
+    match algo_name:
+        case "sac":
+            agent = SACAgent(agent_cfg, device=dev)
+        case "td3":
+            agent = TD3Agent(agent_cfg, device=dev)
+        case _:
+            raise ValueError(f"不支持的训练算法 '{algo_name}'，可选 'sac' 或 'td3'。")
+
+    residual_mode = bool(algo_sec.get("residual_mode", True))
+    limits = train_env.plant.config.actuators
+    default_f_alpha = 0.5 * limits.force_max_n if residual_mode else limits.force_max_n
+    default_t_alpha = 0.5 * limits.torque_max_nm if residual_mode else limits.torque_max_nm
+    f_alpha = float(algo_sec.get("alpha_force_n", default_f_alpha))
+    t_alpha = float(algo_sec.get("alpha_torque_nm", default_t_alpha))
+    metadata = ReleaseMetadata(
+        algorithm=algo_name,
+        obs_dim=agent_cfg.obs_dim,
+        act_dim=agent_cfg.act_dim,
+        hidden_dims=agent_cfg.hidden_dims,
+        activation=agent_cfg.activation,
+        actor_layer_norm=agent_cfg.actor_layer_norm,
+        residual_mode=residual_mode,
+        base_controller=algo_sec.get("base_controller", "pd") if residual_mode else None,
+        alpha_vec6=(f_alpha, f_alpha, f_alpha, t_alpha, t_alpha, t_alpha),
+        normalizer_l0_m=norm_cfg.l0_m,
+        normalizer_v0_mps=norm_cfg.v0_mps,
+        normalizer_omega0_rad_s=norm_cfg.omega0_rad_s,
+        normalizer_a0_mps2=norm_cfg.a0_mps2,
+        normalizer_obs_clip=norm_cfg.obs_clip,
+    )
+
+    trainer_cfg = TrainerConfig(
+        total_steps=int(
+            total_steps if total_steps is not None else train_sec.get("total_steps", 500_000)
+        ),
+        warmup_steps=int(
+            warmup_steps if warmup_steps is not None else train_sec.get("warmup_steps", 5_000)
+        ),
+        batch_size=int(batch_size if batch_size is not None else train_sec.get("batch_size", 256)),
+        buffer_size=int(
+            buffer_size if buffer_size is not None else train_sec.get("buffer_size", 1_000_000)
+        ),
+        eval_interval_steps=int(
+            eval_interval_steps
+            if eval_interval_steps is not None
+            else train_sec.get("eval_interval_steps", 10_000)
+        ),
+        eval_episodes=int(eval_episodes),
+        seed=int(seed),
+        output_dir=Path(output_dir),
+    )
+    trainer = OffPolicyTrainer(
+        train_env=train_env,
+        eval_env=eval_env,
+        agent=agent,
+        metadata=metadata,
+        config=trainer_cfg,
+        device=dev,
+    )
+    if resume_from is not None:
+        trainer.load_checkpoint(resume_from)
+    return trainer
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="microsat_ipac 离线残差强化学习训练入口")
+    parser.add_argument("--config", type=str, default="configs/algo/sac_residual_v2.yaml")
+    parser.add_argument("--device", type=str, default="auto", choices=["auto", "cpu", "cuda"])
+    parser.add_argument("--orbit-model", type=str, default="lvlh", choices=["lvlh", "dual_eci"])
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--total-steps", type=int, default=None)
+    parser.add_argument("--warmup-steps", type=int, default=None)
+    parser.add_argument("--batch-size", type=int, default=None)
+    parser.add_argument("--buffer-size", type=int, default=None)
+    parser.add_argument("--eval-interval", type=int, default=None)
+    parser.add_argument("--eval-episodes", type=int, default=3)
+    parser.add_argument("--initial-stage", type=int, default=0)
+    parser.add_argument("--resume", type=str, default=None)
+    parser.add_argument("--output-dir", type=str, default="results/sac_residual_v2_s42")
+    args = parser.parse_args()
+
+    trainer = build_training_stack(
+        args.config,
+        device=args.device,
+        seed=args.seed,
+        orbit_model=args.orbit_model,
+        total_steps=args.total_steps,
+        warmup_steps=args.warmup_steps,
+        batch_size=args.batch_size,
+        buffer_size=args.buffer_size,
+        eval_interval_steps=args.eval_interval,
+        eval_episodes=args.eval_episodes,
+        initial_stage=args.initial_stage,
+        resume_from=args.resume,
+        output_dir=args.output_dir,
+    )
+    summary = trainer.train()
+    print("Training finished:", summary)
+
+
+if __name__ == "__main__":
+    main()
