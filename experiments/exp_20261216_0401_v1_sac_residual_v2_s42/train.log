@@ -1,0 +1,20 @@
+[experiment] start run_id=exp_20261216_0401_v1_sac_residual_v2_s42 output_dir=results/v1_sac_residual_s42 git=3690b3c
+[eval] step=2000/30000 stage=0 sps=38.9 ret=3311.3 pos=2.35m pt=4.28deg fov=100.0% alpha=0.009 q=-21.6 *BEST*
+[eval] step=4000/30000 stage=0 sps=35.0 ret=3347.6 pos=2.81m pt=2.55deg fov=100.0% alpha=0.015 q=-40.4 *BEST*
+[eval] step=6000/30000 stage=0 sps=32.6 ret=3634.5 pos=1.59m pt=1.54deg fov=100.0% alpha=0.021 q=-53.4 *BEST*
+[curriculum] step=7800/30000 promoted -> stage 1 (ep_pos=0.88m, ep_pt=1.35deg, ep_fov=100.0%)
+[eval] step=8000/30000 stage=1 sps=30.8 ret=3065.1 pos=6.47m pt=6.22deg fov=98.9% alpha=0.020 q=-60.2 *BEST*
+[eval] step=10000/30000 stage=1 sps=28.2 ret=3690.6 pos=4.51m pt=3.80deg fov=99.0% alpha=0.033 q=-53.6 *BEST*
+[eval] step=12000/30000 stage=1 sps=27.1 ret=3721.3 pos=4.58m pt=3.43deg fov=99.0% alpha=0.042 q=-42.9 *BEST*
+[eval] step=14000/30000 stage=1 sps=26.2 ret=3780.2 pos=4.29m pt=2.92deg fov=99.0% alpha=0.035 q=-27.7 *BEST*
+[eval] step=16000/30000 stage=1 sps=25.1 ret=3806.4 pos=4.18m pt=3.08deg fov=99.0% alpha=0.032 q=-20.1 *BEST*
+[curriculum] step=18000/30000 promoted -> stage 2 (ep_pos=1.78m, ep_pt=3.52deg, ep_fov=98.6%)
+[eval] step=18000/30000 stage=2 sps=24.4 ret=3597.6 pos=9.80m pt=7.32deg fov=97.4% alpha=0.033 q=-17.8 *BEST*
+[eval] step=20000/30000 stage=2 sps=23.8 ret=3633.7 pos=9.56m pt=7.02deg fov=97.6% alpha=0.036 q=-7.9 *BEST*
+[eval] step=22000/30000 stage=2 sps=23.1 ret=3641.9 pos=9.69m pt=6.81deg fov=97.6% alpha=0.034 q=-3.1 *BEST*
+[eval] step=24000/30000 stage=2 sps=22.5 ret=3681.3 pos=9.51m pt=7.03deg fov=97.6% alpha=0.035 q=1.1 *BEST*
+[eval] step=26000/30000 stage=2 sps=22.4 ret=3674.6 pos=9.55m pt=7.20deg fov=97.3% alpha=0.041 q=7.5
+[eval] step=28000/30000 stage=2 sps=22.3 ret=3706.5 pos=9.62m pt=7.06deg fov=97.5% alpha=0.044 q=10.1 *BEST*
+[eval] step=30000/30000 stage=2 sps=21.8 ret=3733.0 pos=9.45m pt=6.96deg fov=97.6% alpha=0.047 q=21.9 *BEST*
+Training finished: {'total_steps': 30000, 'episodes': 150, 'best_eval_stage': 2, 'best_eval_return': 3733.0217685702924, 'best_actor_path': 'results/v1_sac_residual_s42/best_actor.pt', 'checkpoint_path': 'results/v1_sac_residual_s42/train_checkpoint.pt'}
+[experiment] finish run_id=exp_20261216_0401_v1_sac_residual_v2_s42 status=completed duration=1493.0s

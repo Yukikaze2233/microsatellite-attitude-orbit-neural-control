@@ -85,8 +85,8 @@ for cfg in "${CONFIG_LIST[@]}"; do
   algo_name="$(basename "${cfg}" .yaml)"
 
   for seed in "${SEED_LIST[@]}"; do
-    run_dir="${OUT_ROOT}/${algo_name}/seed_${seed}"
-    mkdir -p "${run_dir}"
+    run_tag="cloud_$(date +%Y%m%d_%H%M%S)"
+    run_dir="${OUT_ROOT}/${run_tag}_${algo_name}_s${seed}"
     log_file="${run_dir}/train.log"
 
     echo ""
@@ -96,8 +96,10 @@ for cfg in "${CONFIG_LIST[@]}"; do
       --device "${DEVICE}" \
       --orbit-model "${ORBIT_MODEL}" \
       --seed "${seed}" \
+      --run-name "${run_tag}" \
+      --notes "cloud_train ${algo_name} orbit=${ORBIT_MODEL}" \
       --output-dir "${run_dir}" \
-      ${extra_args[@]+"${extra_args[@]}"} 2>&1 | tee "${log_file}"
+      ${extra_args[@]+"${extra_args[@]}"}
 
     actor_src="${run_dir}/best_actor.pt"
     if [[ ! -f "${actor_src}" ]]; then

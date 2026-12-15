@@ -1,0 +1,28 @@
+{
+  "generated_at": "2026-12-16T04:32:56+08:00",
+  "controllers": [
+    "pd",
+    "smc",
+    "mpc",
+    "sac_residual_v2"
+  ],
+  "scenarios": [
+    "s1_nominal",
+    "s2_large_sat",
+    "s3_robust_dr",
+    "s4_evasive_eci"
+  ],
+  "duration_override_s": null,
+  "mc_runs_cap": 5,
+  "device": "cpu",
+  "training_log": "results/v1_sac_residual_s42/metrics.jsonl",
+  "runtime": {
+    "git_sha": "3690b3c",
+    "git_branch": "main",
+    "git_dirty": true,
+    "python": "3.12.16",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+    "cpu_count": 20,
+    "numpy": "2.5.5"
+  }
+}

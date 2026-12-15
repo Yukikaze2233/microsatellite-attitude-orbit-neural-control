@@ -17,9 +17,15 @@
 from __future__ import annotations
 
 import argparse
+import json
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
+from microsat_ipac.core.experiment import (
+    attach_benchmark_to_experiment,
+    collect_runtime_info,
+)
 from microsat_ipac.evaluation import (
     BenchmarkRunner,
     ControllerSpec,
@@ -104,6 +110,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("results/baseline_preview"),
         help="汇总表格与中文 PNG 图输出目录（默认 results/baseline_preview）。",
     )
+    parser.add_argument(
+        "--link-experiment",
+        type=str,
+        default=None,
+        help="可选关联实验编号或归档目录（如 exp_20261216_...），自动回写评测表格与台账。",
+    )
+    parser.add_argument(
+        "--archive-root",
+        type=Path,
+        default=Path("experiments"),
+        help="实验档案根目录（与 --link-experiment 配合使用，默认 experiments）。",
+    )
     return parser
 
 
@@ -146,6 +164,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     summary_md = out_dir / "summary.md"
     summary_md.write_text(
         "# 微纳卫星姿轨一体化控制（IPAC）统一基准评测汇总\n\n" + md_table + "\n",
+        encoding="utf-8",
+    )
+    bench_meta_path = out_dir / "benchmark_meta.json"
+    bench_meta_path.write_text(
+        json.dumps(
+            {
+                "generated_at": datetime.now(UTC)
+                .astimezone()
+                .isoformat(timespec="seconds"),
+                "controllers": [s.name for s in specs],
+                "scenarios": list(result.scenarios.keys()),
+                "duration_override_s": args.duration,
+                "mc_runs_cap": args.mc_runs,
+                "device": args.device,
+                "training_log": str(args.training_log) if args.training_log is not None else None,
+                "runtime": collect_runtime_info(),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
 
@@ -192,6 +231,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 out_dir / "training_curves.png",
             )
         )
+
+    if args.link_experiment:
+        rl_names = [s.name for s in specs if s.name not in {"pd", "smc", "mpc"}]
+        linked_meta = attach_benchmark_to_experiment(
+            args.link_experiment,
+            out_dir,
+            controller_name=rl_names[0] if len(rl_names) == 1 else None,
+            archive_root=args.archive_root,
+        )
+        print(f"[完成] 已关联回写实验档案与台账: {linked_meta}")
 
     print(md_table)
     print(f"\n[完成] 汇总文件: {summary_md}, {summary_json}, {summary_csv}")

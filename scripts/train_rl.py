@@ -15,6 +15,7 @@ import torch
 
 from microsat_ipac.core.config import NormalizerConfig
 from microsat_ipac.core.config_loader import load_config
+from microsat_ipac.core.experiment import ExperimentRun, generate_run_id
 from microsat_ipac.envs.factory import make_env_from_config
 from microsat_ipac.training.agents import AgentConfig, RLAgent, SACAgent, TD3Agent
 from microsat_ipac.training.checkpoint import ReleaseMetadata
@@ -182,33 +183,87 @@ def main() -> None:
     parser.add_argument("--torch-threads", type=int, default=None)
     parser.add_argument("--initial-stage", type=int, default=0)
     parser.add_argument("--resume", type=str, default=None)
-    parser.add_argument("--output-dir", type=str, default="results/sac_residual_v2_s42")
+    parser.add_argument(
+        "--output-dir",
+        type=str,
+        default=None,
+        help="输出目录；留空时自动生成带时间戳的唯一目录 results/<run_id>，防止覆盖历史实验。",
+    )
+    parser.add_argument(
+        "--run-name", type=str, default=None, help="可选实验短标签（拼入 run_id）。"
+    )
+    parser.add_argument("--notes", type=str, default="", help="记录到实验台账的目的/改动备注。")
+    parser.add_argument(
+        "--archive-root",
+        type=str,
+        default="experiments",
+        help="轻量可复现实验档案目录（默认 experiments）。",
+    )
+    parser.add_argument(
+        "--no-archive",
+        action="store_true",
+        help="仅写入 --output-dir，不向 experiments/ 与 docs/EXPERIMENTS.md 追加台账。",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="允许覆盖已存在 run_meta.json 的输出目录（默认禁止覆盖以保护历史记录）。",
+    )
     args = parser.parse_args()
 
     if args.torch_threads is not None and args.torch_threads > 0:
         torch.set_num_threads(args.torch_threads)
 
-    trainer = build_training_stack(
-        args.config,
-        device=args.device,
+    cfg_dict = load_config(args.config)
+    algo_sec: dict[str, Any] = cfg_dict.get("algo", {})
+    train_sec: dict[str, Any] = algo_sec.get("train", {})
+    algo_label = str(algo_sec.get("name") or algo_sec.get("algorithm") or "rl")
+    run_id = generate_run_id(algo_label, args.seed, run_name=args.run_name)
+    out_dir = Path(args.output_dir) if args.output_dir is not None else Path("results") / run_id
+    if args.output_dir is not None and args.run_name is None:
+        run_id = out_dir.name
+
+    archive_root = None if args.no_archive else Path(args.archive_root)
+    ledger_md = None if args.no_archive else Path("docs/EXPERIMENTS.md")
+
+    exp = ExperimentRun(
+        run_id=run_id,
+        output_dir=out_dir,
+        resolved_config=cfg_dict,
+        cli_args=vars(args),
+        algorithm=algo_label,
         seed=args.seed,
-        orbit_model=args.orbit_model,
-        total_steps=args.total_steps,
-        warmup_steps=args.warmup_steps,
-        actor_warmup_steps=args.actor_warmup_steps,
-        stage_critic_warmup_steps=args.stage_critic_warmup_steps,
-        batch_size=args.batch_size,
-        buffer_size=args.buffer_size,
-        eval_interval_steps=args.eval_interval,
-        eval_episodes=args.eval_episodes,
-        update_every=args.update_every,
-        updates_per_step=args.updates_per_step,
-        initial_stage=args.initial_stage,
-        resume_from=args.resume,
-        output_dir=args.output_dir,
+        action_repeat=int(train_sec.get("action_repeat", 1)),
+        notes=args.notes,
+        archive_root=archive_root,
+        ledger_md=ledger_md,
+        overwrite=args.overwrite,
+        resume=args.resume is not None,
     )
-    summary = trainer.train()
-    print("Training finished:", summary)
+
+    with exp:
+        trainer = build_training_stack(
+            args.config,
+            device=args.device,
+            seed=args.seed,
+            orbit_model=args.orbit_model,
+            total_steps=args.total_steps,
+            warmup_steps=args.warmup_steps,
+            actor_warmup_steps=args.actor_warmup_steps,
+            stage_critic_warmup_steps=args.stage_critic_warmup_steps,
+            batch_size=args.batch_size,
+            buffer_size=args.buffer_size,
+            eval_interval_steps=args.eval_interval,
+            eval_episodes=args.eval_episodes,
+            update_every=args.update_every,
+            updates_per_step=args.updates_per_step,
+            initial_stage=args.initial_stage,
+            resume_from=args.resume,
+            output_dir=out_dir,
+        )
+        summary = trainer.train()
+        print("Training finished:", summary, flush=True)
+        exp.finish(summary=summary, status="completed")
 
 
 if __name__ == "__main__":

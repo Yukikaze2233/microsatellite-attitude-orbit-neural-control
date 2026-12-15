@@ -34,3 +34,8 @@ checkpoints/*
 checkpoints/release/*
 !checkpoints/release/.gitkeep
 !checkpoints/release/*.pt
+
+# 实验档案目录（experiments/）：版本化保留轻量日志/配置/指标/评测表格，忽略大体积图与二进制
+!experiments/**/*.log
+experiments/**/*.png
+experiments/**/*.pdf
