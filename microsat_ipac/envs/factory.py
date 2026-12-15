@@ -35,6 +35,7 @@ def make_env_from_config(
     enable_curriculum: bool | None = None,
     enable_randomizer: bool | None = None,
     auto_promote_curriculum: bool = False,
+    action_repeat: int | None = None,
     safety_filter: SafetyFilter | None = None,
 ) -> MicroSatEnv:
     """由 YAML 路径或已合并字典构建完整配置好的 ``MicroSatEnv`` 实例。"""
@@ -102,6 +103,9 @@ def make_env_from_config(
     randomizer = DomainRandomizer(sat_cfg) if (use_dr and use_curr) else None
 
     max_steps = max(1, round(phys.simulation.duration_s / phys.simulation.dt_control))
+    resolved_repeat = (
+        int(train_sec.get("action_repeat", 1)) if action_repeat is None else int(action_repeat)
+    )
     return MicroSatEnv(
         nominal_cfg=sat_cfg,
         plant=plant,
@@ -114,6 +118,7 @@ def make_env_from_config(
         alpha_vec6=alpha_vec6,
         obs_dim=resolved_obs_dim,
         max_steps=max_steps,
+        action_repeat=resolved_repeat,
         curriculum=curriculum,
         randomizer=randomizer,
         auto_promote_curriculum=auto_promote_curriculum,

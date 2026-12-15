@@ -35,10 +35,16 @@ def build_training_stack(
     orbit_model: str = "lvlh",
     total_steps: int | None = None,
     warmup_steps: int | None = None,
+    actor_warmup_steps: int | None = None,
+    stage_critic_warmup_steps: int | None = None,
+    reward_baseline: float | None = None,
+    reward_scale: float | None = None,
     batch_size: int | None = None,
     buffer_size: int | None = None,
     eval_interval_steps: int | None = None,
     eval_episodes: int = 3,
+    update_every: int | None = None,
+    updates_per_step: int | None = None,
     initial_stage: int = 0,
     resume_from: str | Path | None = None,
     output_dir: str | Path = "results/train_run",
@@ -104,6 +110,25 @@ def build_training_stack(
         warmup_steps=int(
             warmup_steps if warmup_steps is not None else train_sec.get("warmup_steps", 5_000)
         ),
+        actor_warmup_steps=int(
+            actor_warmup_steps
+            if actor_warmup_steps is not None
+            else train_sec.get("actor_warmup_steps", 0)
+        ),
+        stage_critic_warmup_steps=int(
+            stage_critic_warmup_steps
+            if stage_critic_warmup_steps is not None
+            else train_sec.get("stage_critic_warmup_steps", 0)
+        ),
+        warmup_residual_std=float(train_sec.get("warmup_residual_std", 0.35)),
+        reward_baseline=float(
+            reward_baseline
+            if reward_baseline is not None
+            else train_sec.get("reward_baseline", 0.0)
+        ),
+        reward_scale=float(
+            reward_scale if reward_scale is not None else train_sec.get("reward_scale", 1.0)
+        ),
         batch_size=int(batch_size if batch_size is not None else train_sec.get("batch_size", 256)),
         buffer_size=int(
             buffer_size if buffer_size is not None else train_sec.get("buffer_size", 1_000_000)
@@ -114,6 +139,14 @@ def build_training_stack(
             else train_sec.get("eval_interval_steps", 10_000)
         ),
         eval_episodes=int(eval_episodes),
+        update_every=int(
+            update_every if update_every is not None else train_sec.get("update_every", 1)
+        ),
+        updates_per_step=int(
+            updates_per_step
+            if updates_per_step is not None
+            else train_sec.get("updates_per_step", 1)
+        ),
         seed=int(seed),
         output_dir=Path(output_dir),
     )
@@ -138,14 +171,22 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--total-steps", type=int, default=None)
     parser.add_argument("--warmup-steps", type=int, default=None)
+    parser.add_argument("--actor-warmup-steps", type=int, default=None)
+    parser.add_argument("--stage-critic-warmup-steps", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--buffer-size", type=int, default=None)
     parser.add_argument("--eval-interval", type=int, default=None)
     parser.add_argument("--eval-episodes", type=int, default=3)
+    parser.add_argument("--update-every", type=int, default=None)
+    parser.add_argument("--updates-per-step", type=int, default=None)
+    parser.add_argument("--torch-threads", type=int, default=None)
     parser.add_argument("--initial-stage", type=int, default=0)
     parser.add_argument("--resume", type=str, default=None)
     parser.add_argument("--output-dir", type=str, default="results/sac_residual_v2_s42")
     args = parser.parse_args()
+
+    if args.torch_threads is not None and args.torch_threads > 0:
+        torch.set_num_threads(args.torch_threads)
 
     trainer = build_training_stack(
         args.config,
@@ -154,10 +195,14 @@ def main() -> None:
         orbit_model=args.orbit_model,
         total_steps=args.total_steps,
         warmup_steps=args.warmup_steps,
+        actor_warmup_steps=args.actor_warmup_steps,
+        stage_critic_warmup_steps=args.stage_critic_warmup_steps,
         batch_size=args.batch_size,
         buffer_size=args.buffer_size,
         eval_interval_steps=args.eval_interval,
         eval_episodes=args.eval_episodes,
+        update_every=args.update_every,
+        updates_per_step=args.updates_per_step,
         initial_stage=args.initial_stage,
         resume_from=args.resume,
         output_dir=args.output_dir,

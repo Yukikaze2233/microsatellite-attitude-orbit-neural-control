@@ -12,6 +12,7 @@ from numpy.typing import NDArray
 
 from microsat_ipac.core.config import MicroSatConfig, NormalizerConfig, ObservationConfig
 from microsat_ipac.core.models import (
+    ControlCommand,
     ReferencePose,
     State6DOF,
     TrackingError,
@@ -49,6 +50,7 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         alpha_vec6: Vec6 | None = None,
         obs_dim: int = 18,
         max_steps: int = 1000,
+        action_repeat: int = 1,
         max_pos_err_m: float = 250.0,
         curriculum: CurriculumScheduler | None = None,
         randomizer: DomainRandomizer | None = None,
@@ -60,8 +62,8 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         self.metadata = {"render_modes": []}
         if obs_dim not in {15, 18}:
             raise ValueError(f"obs_dim 仅支持 15 或 18，实际为 {obs_dim}。")
-        if max_steps < 1 or max_pos_err_m <= 0.0:
-            raise ValueError("max_steps 必须 >= 1 且 max_pos_err_m 必须 > 0。")
+        if max_steps < 1 or action_repeat < 1 or max_pos_err_m <= 0.0:
+            raise ValueError("max_steps / action_repeat 必须 >= 1 且 max_pos_err_m 必须 > 0。")
 
         match residual_mode:
             case True:
@@ -96,6 +98,7 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         self._alpha: Vec6 = alpha.astype(np.float64, copy=True)
         self._obs_dim = int(obs_dim)
         self._max_steps = int(max_steps)
+        self._action_repeat = int(action_repeat)
         self._max_pos_err_m = float(max_pos_err_m)
         self._curriculum = curriculum
         self._randomizer = randomizer
@@ -138,6 +141,10 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
     @property
     def obs_dim(self) -> int:
         return self._obs_dim
+
+    @property
+    def action_repeat(self) -> int:
+        return self._action_repeat
 
     def _build_obs(self, err: TrackingError) -> NDArray[np.float32]:
         if self._obs_dim == 18:
@@ -226,75 +233,98 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
             raise ValueError(f"动作维度必须为 (6,)，实际为 {act_arr.shape}。")
 
         dt_ctrl = self._nominal_cfg.timing.dt_ctrl
-        t_cur = self._step_idx * dt_ctrl
-
-        # 残差 / 直驱双模式统一指令合成（零重复代码）
-        match self._residual_mode:
-            case True:
-                assert self._base_controller is not None
-                u_base = self._base_controller.compute(self._state, self._ref, t_cur).to_vec6()
-            case False:
-                u_base = np.zeros(6, dtype=np.float64)
-
         active_limits = self._plant.config.actuators
-        cmd = compose_command(u_base, act_arr, self._alpha, active_limits)
-        if self._safety_filter is not None:
-            cmd = self._safety_filter.filter(self._state, self._ref, cmd, t_cur).clip(active_limits)
-
-        # 物理双速率推进（由 Plant 唯一执行硬饱和与四元数单位化）
-        next_state, _ = self._plant.step_control(self._state, cmd, t_cur)
-        self._step_idx += 1
-        t_next = self._step_idx * dt_ctrl
-        self._state = next_state
-
-        # 更新无作弊目标机动估计与新参考位姿
-        self._estimator.update(t_next, self._state, applied_cmd=cmd)
-        self._ref = self._guidance.compute_reference(t_next, self._state)
-        err = compute_tracking_error(
-            self._state, self._ref, boresight_b=self._nominal_cfg.boresight_b
-        )
-
-        pos_err_m = float(np.linalg.norm(err.e_r))
-        pt_err_deg = math.degrees(err.pointing_err_rad)
-        range_m = float(np.linalg.norm(self._state.r_o))
-        in_fov = self._obs_cfg.is_in_fov(err.pointing_err_rad)
-        in_range = self._obs_cfg.is_in_range(range_m)
-        is_observed = in_fov and in_range
-
         fov_scale = (
             self._active_stage.fov_shaping_scale if self._active_stage is not None else 1.0
         )
-        u_cmd_vec = cmd.to_vec6()
-        reward, reward_terms = self._reward_fn.compute(
-            err,
-            u_cmd_vec,
-            self._prev_u_cmd,
-            is_first_step=(self._step_idx == 1),
-            range_m=range_m,
-            fov_shaping_scale=fov_scale,
-        )
-        self._prev_u_cmd = u_cmd_vec
 
-        # 回合统计累计
-        self._ep_pos_sq_sum += pos_err_m * pos_err_m
-        self._ep_pt_sq_sum += pt_err_deg * pt_err_deg
-        if is_observed:
-            self._ep_obs_hits += 1
-        self._ep_delta_v += (
-            float(np.linalg.norm(cmd.force_b)) / self._plant.config.mass_kg * dt_ctrl
-        )
+        total_reward = 0.0
+        substeps = 0
+        terminated = False
+        truncated = False
+        err: TrackingError | None = None
+        pos_err_m = 0.0
+        pt_err_deg = 0.0
+        range_m = 0.0
+        in_fov = False
+        in_range = False
+        is_observed = False
+        cmd = ControlCommand.zero()
+        reward_terms: dict[str, float] = {}
+        t_next = self._step_idx * dt_ctrl
 
-        diverged = (not math.isfinite(pos_err_m)) or pos_err_m > self._max_pos_err_m
-        terminated = bool(diverged)
-        if diverged:
-            reward -= self._reward_fn.weights.diverge_penalty
-            reward_terms["r_diverge"] = -self._reward_fn.weights.diverge_penalty
-            reward_terms["total"] = reward
+        # 双速率分层循环：外环残差保持 action_repeat 步，内环 PD 与 RK4 仍按 5 Hz / 20 Hz 推进
+        for _ in range(self._action_repeat):
+            t_cur = self._step_idx * dt_ctrl
+            match self._residual_mode:
+                case True:
+                    assert self._base_controller is not None
+                    u_base = self._base_controller.compute(self._state, self._ref, t_cur).to_vec6()
+                case False:
+                    u_base = np.zeros(6, dtype=np.float64)
 
-        truncated = (not terminated) and (self._step_idx >= self._max_steps)
+            cmd = compose_command(
+                u_base, act_arr, self._alpha, active_limits, q_ob=self._state.q_ob
+            )
+            if self._safety_filter is not None:
+                cmd = self._safety_filter.filter(self._state, self._ref, cmd, t_cur).clip(
+                    active_limits
+                )
 
+            next_state, _ = self._plant.step_control(self._state, cmd, t_cur)
+            self._step_idx += 1
+            substeps += 1
+            t_next = self._step_idx * dt_ctrl
+            self._state = next_state
+
+            self._estimator.update(t_next, self._state, applied_cmd=cmd)
+            self._ref = self._guidance.compute_reference(t_next, self._state)
+            err = compute_tracking_error(
+                self._state, self._ref, boresight_b=self._nominal_cfg.boresight_b
+            )
+
+            pos_err_m = float(np.linalg.norm(err.e_r))
+            pt_err_deg = math.degrees(err.pointing_err_rad)
+            range_m = float(np.linalg.norm(self._state.r_o))
+            in_fov = self._obs_cfg.is_in_fov(err.pointing_err_rad)
+            in_range = self._obs_cfg.is_in_range(range_m)
+            is_observed = in_fov and in_range
+
+            u_cmd_vec = cmd.to_vec6()
+            step_reward, reward_terms = self._reward_fn.compute(
+                err,
+                u_cmd_vec,
+                self._prev_u_cmd,
+                is_first_step=(self._step_idx == 1),
+                range_m=range_m,
+                fov_shaping_scale=fov_scale,
+            )
+            self._prev_u_cmd = u_cmd_vec
+
+            self._ep_pos_sq_sum += pos_err_m * pos_err_m
+            self._ep_pt_sq_sum += pt_err_deg * pt_err_deg
+            if is_observed:
+                self._ep_obs_hits += 1
+            self._ep_delta_v += (
+                float(np.linalg.norm(cmd.force_b)) / self._plant.config.mass_kg * dt_ctrl
+            )
+
+            diverged = (not math.isfinite(pos_err_m)) or pos_err_m > self._max_pos_err_m
+            terminated = bool(diverged)
+            if diverged:
+                step_reward -= self._reward_fn.weights.diverge_penalty
+                reward_terms["r_diverge"] = -self._reward_fn.weights.diverge_penalty
+                reward_terms["total"] = step_reward
+
+            total_reward += step_reward
+            truncated = (not terminated) and (self._step_idx >= self._max_steps)
+            if terminated or truncated:
+                break
+
+        assert err is not None
         info: dict[str, Any] = {
             "t_s": t_next,
+            "substeps": substeps,
             "pos_err_m": pos_err_m,
             "pointing_err_deg": pt_err_deg,
             "range_m": range_m,
@@ -324,4 +354,4 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
                 )
                 info["curriculum_promoted"] = promoted
 
-        return self._build_obs(err), float(reward), terminated, truncated, info
+        return self._build_obs(err), float(total_reward), terminated, truncated, info

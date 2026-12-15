@@ -119,7 +119,10 @@ class PolicyController(BaseController):
         else:
             u_base = np.zeros(6, dtype=np.float64)
 
-        return compose_command(u_base, delta_u, self._alpha, self._sat_cfg.actuators)
+        q_frame = state.q_ob if self._meta.force_frame == "lvlh" else None
+        return compose_command(
+            u_base, delta_u, self._alpha, self._sat_cfg.actuators, q_ob=q_frame
+        )
 
     def compute(self, state: State6DOF, ref: ReferencePose, t: float) -> ControlCommand:
         """执行统一前向推理与可选安全滤波，并记录最终实际施加指令供滑窗估计器使用。"""

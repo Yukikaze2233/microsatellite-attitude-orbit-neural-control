@@ -1,6 +1,14 @@
 # v2 主方案：双星机动规避—15° 视场持续观测离线残差 SAC（18 维无作弊状态 + 三阶段递进课程）
 _base_: ./sac_residual.yaml
 
+normalizer:
+  # 针对近距精密跟踪收紧特征尺度，提升稳态误差与角速率分辨率（obs_clip=10 仍覆盖 100 m 大误差）
+  l0_m: 10.0
+  v0_mps: 0.15
+  omega0_rad_s: 0.02
+  a0_mps2: 0.02
+  obs_clip: 10.0
+
 algo:
   name: sac_residual_v2
   algorithm: sac
@@ -28,5 +36,20 @@ algo:
     w_range_penalty: 0.5
     diverge_penalty: 20.0
   train:
+    # 双速率分层控制：外环 RL 残差 1 Hz (action_repeat=5)，内环物理 PD 5 Hz，RK4 20 Hz
+    action_repeat: 5
+    gamma: 0.98
+    tau: 0.01
+    actor_lr: 3.0e-4
+    critic_lr: 1.0e-3
+    alpha_lr: 3.0e-4
+    init_alpha: 0.01
+    warmup_steps: 600
+    actor_warmup_steps: 1200
+    stage_critic_warmup_steps: 400
+    warmup_residual_std: 0.45
+    reward_baseline: 4.0
+    reward_scale: 1.0
+    eval_interval_steps: 2000
     curriculum_enabled: true
     domain_randomization_enabled: true

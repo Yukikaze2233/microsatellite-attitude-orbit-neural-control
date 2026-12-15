@@ -14,7 +14,7 @@ from microsat_ipac.core.models import (
     compute_tracking_error,
 )
 from microsat_ipac.core.quaternion import quat_to_dcm
-from microsat_ipac.core.types import Obs15, Obs18, Vec3
+from microsat_ipac.core.types import Obs15, Obs18, Quat4, Vec3
 
 _ZERO_ACCEL: Vec3 = np.zeros(3, dtype=np.float64)
 _ZERO_ACCEL.setflags(write=False)
@@ -196,11 +196,14 @@ def compose_command(
     delta_u_nn: ArrayLike,
     alpha: ArrayLike,
     limits: ActuatorLimits,
+    *,
+    q_ob: Quat4 | None = None,
 ) -> ControlCommand:
     """式 (4) 物理基线与残差神经网络指令叠加，并经执行器硬饱和限幅记录饱和标志位。
 
-    ``u_cmd = clip(u_base + alpha * delta_u_nn, -u_max, u_max)``。
-    直驱消融模式仅需传入 ``u_base = zeros(6)`` 且 ``alpha = u_max``，零代码分叉。
+    当传入当前星体相对轨道系姿态四元数 ``q_ob`` 时，平动残差 ``delta_u_nn[:3]`` 在
+    LVLH 轨道系表达并经精确运动学 ``C_ob^T @ (alpha_F * delta_F_o)`` 旋入星体系，
+    与观测 ``[e_r, e_v, a_hat_t]`` 严格保持 SO(3) 坐标等变；力矩残差保持在星体系。
     """
     base_arr = np.asarray(u_base, dtype=np.float64)
     delta_arr = np.asarray(delta_u_nn, dtype=np.float64)
@@ -215,7 +218,12 @@ def compose_command(
         if not bool(np.all(np.isfinite(arr))):
             raise ValueError(f"{name} 包含 NaN 或 Inf。")
 
-    total = base_arr + alpha_arr * delta_arr
+    scaled_delta = alpha_arr * delta_arr
+    if q_ob is not None:
+        c_bo = quat_to_dcm(q_ob).T
+        scaled_delta = np.concatenate((c_bo @ scaled_delta[:3], scaled_delta[3:6]))
+
+    total = base_arr + scaled_delta
     return ControlCommand.from_vec6(total, limits=limits)
 
 

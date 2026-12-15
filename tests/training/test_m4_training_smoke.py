@@ -234,11 +234,13 @@ class TestAgentsCheckpointAndSmoke(unittest.TestCase):
                     eval_episodes=1,
                     seed=42,
                     output_dir=Path(tmp),
+                    verbose=False,
                 ),
                 device="cpu",
             )
             summary = trainer.train()
             self.assertEqual(summary["total_steps"], 20)
+            self.assertEqual(summary["best_eval_stage"], 0)
             actor_path = Path(summary["best_actor_path"])
             ckpt_path = Path(summary["checkpoint_path"])
             self.assertTrue(actor_path.is_file())

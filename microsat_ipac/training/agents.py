@@ -68,7 +68,7 @@ class RLAgent(Protocol):
         rng: np.random.Generator | None = None,
     ) -> Act6: ...
 
-    def update(self, batch: ReplayBatch) -> dict[str, float]: ...
+    def update(self, batch: ReplayBatch, *, update_actor: bool = True) -> dict[str, float]: ...
 
     def actor_state_dict(self) -> dict[str, Any]: ...
 
@@ -205,7 +205,7 @@ class SACAgent:
                 act_t, _ = self.actor.sample(obs_t)
         return np.asarray(act_t.squeeze(0).cpu().numpy(), dtype=np.float32)
 
-    def update(self, batch: ReplayBatch) -> dict[str, float]:
+    def update(self, batch: ReplayBatch, *, update_actor: bool = True) -> dict[str, float]:
         alpha_t = self.log_alpha.exp().detach()
 
         # 1. 更新 Twin Critic
@@ -223,32 +223,34 @@ class SACAgent:
             grad_clip_norm=self.cfg.grad_clip_norm,
         )
 
-        # 2. 更新 Actor（冻结 Critic 梯度避免冗余计算）
-        self.critic.requires_grad_(False)
-        try:
-            new_act, log_prob = self.actor.sample(batch.obs)
-            q_pi = self.critic.q_min(batch.obs, new_act)
-            actor_loss = (alpha_t * log_prob - q_pi).mean()
-            _optimizer_step(
-                actor_loss,
-                self.actor_opt,
-                clip_params=self.actor.parameters(),
-                grad_clip_norm=self.cfg.grad_clip_norm,
-            )
-        finally:
-            self.critic.requires_grad_(True)
-
-        # 3. 可选自动熵温度调节
+        # 2. 更新 Actor 与自动熵温度（Critic 预热期可冻结 Actor，保护 Zero-Init 基线）
+        actor_loss_val = 0.0
         alpha_loss_val = 0.0
-        if self.alpha_opt is not None:
-            alpha_loss = -(self.log_alpha * (log_prob.detach() + self._target_entropy)).mean()
-            _optimizer_step(alpha_loss, self.alpha_opt)
-            alpha_loss_val = float(alpha_loss.item())
+        if update_actor:
+            self.critic.requires_grad_(False)
+            try:
+                new_act, log_prob = self.actor.sample(batch.obs)
+                q_pi = self.critic.q_min(batch.obs, new_act)
+                actor_loss = (alpha_t * log_prob - q_pi).mean()
+                _optimizer_step(
+                    actor_loss,
+                    self.actor_opt,
+                    clip_params=self.actor.parameters(),
+                    grad_clip_norm=self.cfg.grad_clip_norm,
+                )
+                actor_loss_val = float(actor_loss.item())
+            finally:
+                self.critic.requires_grad_(True)
+
+            if self.alpha_opt is not None:
+                alpha_loss = -(self.log_alpha * (log_prob.detach() + self._target_entropy)).mean()
+                _optimizer_step(alpha_loss, self.alpha_opt)
+                alpha_loss_val = float(alpha_loss.item())
 
         polyak_update(self.critic, self.critic_target, self.cfg.tau)
         return {
             "critic_loss": float(critic_loss.item()),
-            "actor_loss": float(actor_loss.item()),
+            "actor_loss": actor_loss_val,
             "alpha_loss": alpha_loss_val,
             "alpha": self.alpha,
             "q_mean": float(q1.mean().item()),
@@ -336,7 +338,7 @@ class TD3Agent:
             act = np.clip(act + noise, -1.0, 1.0)
         return act
 
-    def update(self, batch: ReplayBatch) -> dict[str, float]:
+    def update(self, batch: ReplayBatch, *, update_actor: bool = True) -> dict[str, float]:
         self._update_count += 1
         with torch.no_grad():
             noise = torch.randn_like(batch.actions) * self.cfg.target_policy_noise
@@ -355,7 +357,7 @@ class TD3Agent:
         )
 
         actor_loss_val = 0.0
-        if self._update_count % self.cfg.policy_delay == 0:
+        if update_actor and self._update_count % self.cfg.policy_delay == 0:
             self.critic.requires_grad_(False)
             try:
                 actor_loss = -self.critic.q1(batch.obs, self.actor(batch.obs)).mean()
@@ -369,6 +371,8 @@ class TD3Agent:
                 self.critic.requires_grad_(True)
             actor_loss_val = float(actor_loss.item())
             polyak_update(self.actor, self.actor_target, self.cfg.tau)
+            polyak_update(self.critic, self.critic_target, self.cfg.tau)
+        elif not update_actor:
             polyak_update(self.critic, self.critic_target, self.cfg.tau)
 
         return {

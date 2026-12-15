@@ -43,6 +43,7 @@ class ReleaseMetadata:
     normalizer_omega0_rad_s: float = 0.2
     normalizer_a0_mps2: float = 0.02
     normalizer_obs_clip: float = 10.0
+    force_frame: str = "lvlh"
 
     def to_primitive_dict(self) -> dict[str, Any]:
         raw = asdict(self)
@@ -78,6 +79,7 @@ class ReleaseMetadata:
             normalizer_omega0_rad_s=float(data.get("normalizer_omega0_rad_s", 0.2)),
             normalizer_a0_mps2=float(data.get("normalizer_a0_mps2", 0.02)),
             normalizer_obs_clip=float(data.get("normalizer_obs_clip", 10.0)),
+            force_frame=str(data.get("force_frame", "body")),
         )
 
 
@@ -149,6 +151,7 @@ def save_train_checkpoint(
     metadata: ReleaseMetadata,
     global_step: int,
     best_eval_return: float,
+    best_eval_stage: int = -1,
     curriculum_state: dict[str, Any] | None = None,
 ) -> Path:
     """保存完整断点续训快照（含 Critic / 优化器 / 课程进度，存放于 Git 忽略目录）。"""
@@ -159,6 +162,7 @@ def save_train_checkpoint(
         "metadata": metadata.to_primitive_dict(),
         "global_step": int(global_step),
         "best_eval_return": float(best_eval_return),
+        "best_eval_stage": int(best_eval_stage),
         "curriculum_state": curriculum_state,
         "agent_state": agent_state,
     }
