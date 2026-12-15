@@ -32,5 +32,5 @@ docker compose exec -T dev mypy --strict microsat_ipac
 | [x] | **M1 6-DOF 物理底座与 TRIAD 制导** | `core`、`dynamics`、`guidance` 与 46 项物理守恒单测全绿（`v0.1-physics-verified`） |
 | [x] | **M1.5 & M2 v2 规避/ECI 底座与经典基线** | 18 维无作弊滑窗估计、多模式规避、`DualEciPlant`、模板基类 + PD/SMC/OSQP-MPC 与 57 项全测（`v0.2-m2-baselines`） |
 | [x] | **M3 渐进课程 RL 环境与显式 FOV 奖励** | Gymnasium 6-DOF 观测环境、三阶段课程调度、领域随机化与 62 项全测（`v0.3-envs-verified`） |
-| [ ] | **M4 离线残差 SAC/TD3 与云端训练管线** | 轻量化 PyTorch SAC/TD3、Zero-Init 残差网络、双轨 `.pt` 归档与云端一键训练脚本 |
-| [ ] | **M5 黄金四方评测与 300 DPI 论文出图** | S1–S4 多工况基准矩阵、FOV 保持率/脱锁重捕时间统计、单线程测速与中文论文图表 |
+| [x] | **M4 离线残差 SAC/TD3 与云端训练管线** | 轻量 `2×256` Zero-Init SAC/TD3、双轨安全 `.pt` 归档、`PolicyController`、`train_rl.py`/`infer_policy.py`/`cloud_train.sh` |
+| [x] | **M5 黄金四方评测与 300 DPI 论文出图** | S1–S4 多工况基准引擎、FOV 保持率/脱锁重捕时间统计、单线程测速、300 DPI 中文论文图与 77 项全测（`v0.4-train-eval-ready`） |

@@ -14,3 +14,5 @@
 - **Layer 1B `guidance/`**：悬停 / 50 m×100 m 2:1 C-W 椭圆 / 空间圆参考轨迹与解析无差分 TRIAD 目标视线指向制导。
 - **Layer 2 `controllers/`**：零冗余模板基类 `BaseController`（统一误差真源 + 可插拔 `SafetyFilter` 钩子 + 硬饱和裁剪）与注册工厂化的 `PDController`、`SMCController`（光滑 `tanh` 边界层）、`MPCController`（OSQP 凝缩箱式 QP + 移位热启动）。
 - **Layer 3 `envs/`**：Gymnasium 6-DOF 观测环境（`MicroSatEnv`，支持残差/直驱、15/18 维与 LVLH/ECI 双底座无缝切换）、625× 无量纲化 + 显式 FOV 奖惩 `CompositeReward`、三阶段课程自动晋级 `CurriculumScheduler`、±15% 域随机化 `DomainRandomizer` 与 YAML 工厂 `make_env_from_config`。
+- **Layer 4 `training/`**：可复用 `MLPBackbone`、Zero-Init `SquashedGaussianActor` / `DeterministicActor`、可选 LayerNorm `TwinQCritic`、`ReplayBuffer`、`SACAgent`/`TD3Agent`、双轨安全 `.pt` 检查点（约 292 KB `weights_only=True`）、注册控制器 `PolicyController`、`OffPolicyTrainer` 及 `scripts/{train_rl.py,infer_policy.py,cloud_train.sh}`。
+- **Layer 5 `evaluation/`**：四项硬指标 + 15° FOV 保持率/脱锁重捕时间 `metrics.py`、黄金四方统一引擎 `BenchmarkRunner`（兼容 LVLH/ECI 与配对 MC 种子）、300 DPI 中文出版级绘图器 `PaperPlotter` 及 `scripts/run_benchmark.py`。
