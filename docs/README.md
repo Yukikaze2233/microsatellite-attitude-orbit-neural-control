@@ -13,3 +13,4 @@
 - **Layer 1A `dynamics/`**：RK4 积分器、Battin 无抵消相对轨道动力学、含轨道旋转耦合的刚体姿态动力学、空间摄动、积木化目标规避策略族（`evasion.py`：分段脉冲 / 蛇形 / 规则反应式）、虚拟 LVLH 底座（`MicroSatPlant`）、**“先简后真”真实 ECI 双星验证底座（`DualEciPlant`）** 与精确 ZOH 线性化（`linearization.py`）。
 - **Layer 1B `guidance/`**：悬停 / 50 m×100 m 2:1 C-W 椭圆 / 空间圆参考轨迹与解析无差分 TRIAD 目标视线指向制导。
 - **Layer 2 `controllers/`**：零冗余模板基类 `BaseController`（统一误差真源 + 可插拔 `SafetyFilter` 钩子 + 硬饱和裁剪）与注册工厂化的 `PDController`、`SMCController`（光滑 `tanh` 边界层）、`MPCController`（OSQP 凝缩箱式 QP + 移位热启动）。
+- **Layer 3 `envs/`**：Gymnasium 6-DOF 观测环境（`MicroSatEnv`，支持残差/直驱、15/18 维与 LVLH/ECI 双底座无缝切换）、625× 无量纲化 + 显式 FOV 奖惩 `CompositeReward`、三阶段课程自动晋级 `CurriculumScheduler`、±15% 域随机化 `DomainRandomizer` 与 YAML 工厂 `make_env_from_config`。
