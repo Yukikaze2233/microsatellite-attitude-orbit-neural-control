@@ -20,8 +20,8 @@
 ```bash
 docker compose up -d dev
 docker compose exec -T dev pytest -q
-docker compose exec -T dev ruff check src tests
-docker compose exec -T dev mypy --strict src
+docker compose exec -T dev ruff check microsat_ipac tests
+docker compose exec -T dev mypy --strict microsat_ipac
 ```
 
 ## 3. 里程碑进度（M0 → M5）

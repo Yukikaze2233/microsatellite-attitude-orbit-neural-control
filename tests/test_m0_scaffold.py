@@ -16,9 +16,8 @@ import numpy as np
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SRC_DIR = REPO_ROOT / "src"
-if str(SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(SRC_DIR))
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 import microsat_ipac  # noqa: E402
 from microsat_ipac.core.config_loader import (  # noqa: E402
@@ -86,7 +85,7 @@ class TestM0Scaffold(unittest.TestCase):
                 dep.startswith("torch"),
                 f"核心依赖不应包含裸 torch 以免覆写 RTX 4060 CUDA 环境: {dep}",
             )
-        self.assertEqual(data["tool"]["setuptools"]["packages"]["find"]["where"], ["src"])
+        self.assertEqual(data["tool"]["setuptools"]["packages"]["find"]["where"], ["."])
         self.assertIn("dev", data["dependency-groups"])
 
     def test_all_yaml_keys_are_lowercase_snake_case(self) -> None:

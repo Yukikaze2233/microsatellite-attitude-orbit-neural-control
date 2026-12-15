@@ -22,8 +22,8 @@ docker compose exec dev bash
 
 # 运行全套测试、代码规范与严格类型门禁
 docker compose exec -T dev pytest -q
-docker compose exec -T dev ruff check src tests
-docker compose exec -T dev mypy --strict src
+docker compose exec -T dev ruff check microsat_ipac tests
+docker compose exec -T dev mypy --strict microsat_ipac
 ```
 
 ## 2. VS Code Dev Container 实时开发与监督

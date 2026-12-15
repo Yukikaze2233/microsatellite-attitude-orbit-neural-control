@@ -25,7 +25,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     MPLBACKEND=Agg \
     VENV_PATH=/opt/venv \
     PATH="/opt/venv/bin:$PATH" \
-    PYTHONPATH="/workspace/src"
+    PYTHONPATH="/workspace"
 
 # 配置 Debian 国内镜像并安装中文字体（保证 Linux 容器内 Matplotlib 中文论文图零乱码）
 RUN set -eux; \
@@ -48,7 +48,7 @@ WORKDIR /workspace
 
 # 先仅复制构建元数据以充分利用 Docker 层缓存
 COPY pyproject.toml README.md /workspace/
-COPY src/microsat_ipac/__init__.py /workspace/src/microsat_ipac/__init__.py
+COPY microsat_ipac/__init__.py /workspace/microsat_ipac/__init__.py
 
 # 安装核心依赖与 dev 工具组，并写入指向 /workspace/src 的 editable .pth
 RUN "${VENV_PATH}/bin/pip" install --no-cache-dir -i "${PIP_INDEX_URL}" \
@@ -97,7 +97,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     MPLBACKEND=Agg \
-    PYTHONPATH="/workspace/src"
+    PYTHONPATH="/workspace"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git \
@@ -109,7 +109,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 COPY pyproject.toml README.md /workspace/
-COPY src/microsat_ipac/__init__.py /workspace/src/microsat_ipac/__init__.py
+COPY microsat_ipac/__init__.py /workspace/microsat_ipac/__init__.py
 
 # 注意：不重装 torch，保留基础镜像原生 CUDA 版 PyTorch
 RUN pip install --no-cache-dir -i "${PIP_INDEX_URL}" \
