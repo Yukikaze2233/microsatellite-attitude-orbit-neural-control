@@ -13,7 +13,8 @@ type Vec6 = NDArray[np.float64]        # (6,) 六维控制矢量 [Fx, Fy, Fz, ta
 type Vec13 = NDArray[np.float64]       # (13,) 6-DOF 状态矢量 [r_o(3), v_o(3), q_ob(4), omega_b(3)]
 type Mat3 = NDArray[np.float64]        # (3, 3) 三阶实数矩阵
 type Mat4x3 = NDArray[np.float64]      # (4, 3) 四元数运动学映射矩阵 Xi(q)
-type Obs15 = NDArray[np.float32]       # (15,) 神经网络归一化观测矢量
+type Obs15 = NDArray[np.float32]       # (15,) 神经网络 15 维归一化观测矢量
+type Obs18 = NDArray[np.float32]       # (18,) 含目标机动估计的 18 维归一化观测矢量
 type Act6 = NDArray[np.float32]        # (6,) 神经网络归一化动作矢量 [-1, 1]^6
 type DynamicsRHS = Callable[[float, Vec13], Vec13]
 
@@ -31,6 +32,7 @@ __all__ = [
     "Mat3",
     "Mat4x3",
     "Obs15",
+    "Obs18",
     "Quat4",
     "Vec3",
     "Vec6",

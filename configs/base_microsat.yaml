@@ -45,11 +45,18 @@ simulation:
   seed: 42
 
 normalizer:
-  # 式 (4) 15 维归一化状态特征尺度 L_0 / V_0 / Omega_0
+  # 式 (4) 15/18 维归一化状态特征尺度 L_0 / V_0 / Omega_0 / A_0
   l0_m: 50.0
   v0_mps: 0.5
   omega0_rad_s: 0.2
+  a0_mps2: 0.02
   obs_clip: 10.0
+
+observation:
+  # 式 (3) 光学载荷视场锥（FOV 半角 15°）与有效观测距离带 [20, 200] m
+  fov_half_angle_deg: 15.0
+  range_min_m: 20.0
+  range_max_m: 200.0
 
 disturbances:
   # 标称底座默认关闭外扰，由各测试工况按需覆盖开启

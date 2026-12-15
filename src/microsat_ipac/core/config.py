@@ -157,21 +157,24 @@ class SimTimingConfig:
 
 @dataclass(frozen=True, slots=True)
 class NormalizerConfig:
-    """式 (4) 15 维归一化状态特征尺度与裁剪阈值配置。"""
+    """式 (4) 15/18 维归一化状态特征尺度与裁剪阈值配置。"""
 
     l0_m: float = 50.0
     v0_mps: float = 0.5
     omega0_rad_s: float = 0.2
+    a0_mps2: float = 0.02
     obs_clip: float = 10.0
 
     def __post_init__(self) -> None:
         l0_m = _check_positive(self.l0_m, "normalizer.l0_m")
         v0_mps = _check_positive(self.v0_mps, "normalizer.v0_mps")
         omega0_rad_s = _check_positive(self.omega0_rad_s, "normalizer.omega0_rad_s")
+        a0_mps2 = _check_positive(self.a0_mps2, "normalizer.a0_mps2")
         obs_clip = _check_positive(self.obs_clip, "normalizer.obs_clip")
         object.__setattr__(self, "l0_m", l0_m)
         object.__setattr__(self, "v0_mps", v0_mps)
         object.__setattr__(self, "omega0_rad_s", omega0_rad_s)
+        object.__setattr__(self, "a0_mps2", a0_mps2)
         object.__setattr__(self, "obs_clip", obs_clip)
 
     @classmethod
@@ -181,7 +184,60 @@ class NormalizerConfig:
             l0_m=data.get("l0_m", 50.0),
             v0_mps=data.get("v0_mps", 0.5),
             omega0_rad_s=data.get("omega0_rad_s", 0.2),
+            a0_mps2=data.get("a0_mps2", 0.02),
             obs_clip=data.get("obs_clip", 10.0),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ObservationConfig:
+    """式 (3) 光学载荷视场锥（FOV）与有效观测距离带几何约束配置（单一真源）。"""
+
+    fov_half_angle_deg: float = 15.0
+    range_min_m: float = 20.0
+    range_max_m: float = 200.0
+
+    def __post_init__(self) -> None:
+        fov_deg = _check_positive(self.fov_half_angle_deg, "observation.fov_half_angle_deg")
+        if fov_deg >= 180.0:
+            raise ConfigValidationError(
+                f"参数 'observation.fov_half_angle_deg' 必须小于 180°，实际为 {fov_deg}。"
+            )
+        r_min = _check_positive(self.range_min_m, "observation.range_min_m")
+        r_max = _check_positive(self.range_max_m, "observation.range_max_m")
+        if r_min >= r_max:
+            raise ConfigValidationError(
+                f"有效观测距离下限 ({r_min}) 必须严格小于上限 ({r_max})。"
+            )
+        object.__setattr__(self, "fov_half_angle_deg", fov_deg)
+        object.__setattr__(self, "range_min_m", r_min)
+        object.__setattr__(self, "range_max_m", r_max)
+
+    @property
+    def fov_half_angle_rad(self) -> float:
+        """光学载荷视场半角 [rad]。"""
+        return math.radians(self.fov_half_angle_deg)
+
+    def is_in_fov(self, pointing_err_rad: float) -> bool:
+        """判断当前视线指向误差是否位于视场锥内。"""
+        return float(pointing_err_rad) <= self.fov_half_angle_rad
+
+    def is_in_range(self, range_m: float) -> bool:
+        """判断当前星间距离是否位于有效观测距离带内。"""
+        r_val = float(range_m)
+        return self.range_min_m <= r_val <= self.range_max_m
+
+    def is_observed(self, pointing_err_rad: float, range_m: float) -> bool:
+        """同时满足视场角与有效观测距离带约束时返回 True。"""
+        return self.is_in_fov(pointing_err_rad) and self.is_in_range(range_m)
+
+    @classmethod
+    def from_mapping(cls, data: Mapping[str, Any]) -> ObservationConfig:
+        """由 YAML 映射表构造 ``ObservationConfig``。"""
+        return cls(
+            fov_half_angle_deg=data.get("fov_half_angle_deg", 15.0),
+            range_min_m=data.get("range_min_m", 20.0),
+            range_max_m=data.get("range_max_m", 200.0),
         )
 
 
@@ -406,6 +462,7 @@ __all__ = [
     "ActuatorLimits",
     "MicroSatConfig",
     "NormalizerConfig",
+    "ObservationConfig",
     "OrbitConfig",
     "SimTimingConfig",
 ]

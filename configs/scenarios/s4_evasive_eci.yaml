@@ -1,0 +1,32 @@
+# 工况四增强版（S4-v2）：真实 ECI 双星轨道下目标多模式主动变轨躲避与持续视场观测
+_base_: ../base_microsat.yaml
+
+scenario:
+  id: s4_evasive_eci
+  name: 真实 ECI 双星轨道目标多模式规避与持续视场观测
+  description: 先简后真第二阶段验证：ECI 双星二体+J2 真实轨道传播、目标分段+规则反应式主动躲避与 15° 视场约束跟踪
+  orbit_model: dual_eci
+  monte_carlo_runs: 1
+  initial_error:
+    position_o_m: [4.0, -5.0, 2.5]
+    velocity_o_mps: [0.03, -0.03, 0.015]
+    attitude_euler_deg: [10.0, -8.0, 6.0]
+    omega_b_rad_s: [0.008, -0.006, 0.005]
+
+evasion:
+  mode: reactive_mixed
+  accel_min_mps2: 0.005
+  accel_max_mps2: 0.015
+  trigger_range_m: 180.0
+  start_s: 30.0
+  switch_period_s: 45.0
+
+disturbances:
+  enable_j2: true
+  enable_gravity_gradient: true
+  enable_periodic_external: false
+  enable_step_disturbance: false
+  enable_target_maneuver: true
+
+simulation:
+  duration_s: 240.0

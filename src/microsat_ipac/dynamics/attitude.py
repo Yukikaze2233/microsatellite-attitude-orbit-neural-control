@@ -36,6 +36,8 @@ def attitude_derivatives(
     torque_b: Vec3,
     disturbance_torque_b: Vec3,
     config: MicroSatConfig,
+    *,
+    omega_o_override: Vec3 | None = None,
 ) -> tuple[Quat4, Vec3]:
     """计算式 (2) 含轨道旋转耦合的姿态四元数与角速度一阶时间导数。
 
@@ -61,7 +63,7 @@ def attitude_derivatives(
         )
 
     c_ob = quat_to_dcm(q_unit)
-    omega_o = config.orbit.omega_o
+    omega_o = config.orbit.omega_o if omega_o_override is None else omega_o_override
     # 星体相对 LVLH 系的角速度在本体系投影：omega_bo^b = omega_bi^b - C_ob^T omega_o
     omega_bo_b = w_b - (c_ob.T @ omega_o)
     q_dot = 0.5 * (quat_xi_matrix(q_unit) @ omega_bo_b)

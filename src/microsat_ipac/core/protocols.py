@@ -14,7 +14,7 @@ from microsat_ipac.core.models import (
     State6DOF,
     TrackingError,
 )
-from microsat_ipac.core.types import DynamicsRHS, Vec6, Vec13
+from microsat_ipac.core.types import DynamicsRHS, Vec3, Vec6, Vec13
 
 
 @runtime_checkable
@@ -85,6 +85,30 @@ class RewardFunction(Protocol):
 
 
 @runtime_checkable
+class EvasionPolicy(Protocol):
+    """非合作目标星轨道规避策略协议（输出 LVLH 轨道系规避加速度 a_t [m/s^2]）。"""
+
+    def reset(self, rng: np.random.Generator | None = None) -> None: ...
+
+    def accel_o(self, t: float, state: State6DOF, config: MicroSatConfig) -> Vec3: ...
+
+
+@runtime_checkable
+class SafetyFilter(Protocol):
+    """控制器出口可插拔运行时安全滤波器协议（预留给未来 CBF-RTA 扩展）。"""
+
+    def reset(self) -> None: ...
+
+    def filter(
+        self,
+        state: State6DOF,
+        ref: ReferencePose,
+        cmd_des: ControlCommand,
+        t: float,
+    ) -> ControlCommand: ...
+
+
+@runtime_checkable
 class Controller(Protocol):
     """全控制器统一多态契约（刻意不传入真实摄动配置与外扰，从结构上封堵工况三作弊）。"""
 
@@ -99,8 +123,10 @@ class Controller(Protocol):
 __all__ = [
     "Controller",
     "DisturbanceModel",
+    "EvasionPolicy",
     "GuidanceLaw",
     "Integrator",
     "Plant",
     "RewardFunction",
+    "SafetyFilter",
 ]
