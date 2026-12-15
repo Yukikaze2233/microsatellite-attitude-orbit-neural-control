@@ -792,7 +792,9 @@ class PaperPlotter:
             ("cpu_ms_mean", "单步 CPU 耗时 (ms)", 1.0, "{:.3f}", True),
         )
 
-        fig, axes_grid = plt.subplots(2, 3, figsize=(12.6, 7.6), dpi=self._dpi)
+        fig_w = 14.4 if len(scenarios) >= 6 else 12.6
+        fig_h = 8.4 if len(scenarios) >= 6 else 7.6
+        fig, axes_grid = plt.subplots(2, 3, figsize=(fig_w, fig_h), dpi=self._dpi)
         axes_flat = axes_grid.ravel()
         x_base = np.arange(len(scenarios), dtype=np.float64)
         n_ctrl = len(controllers)
@@ -874,7 +876,15 @@ class PaperPlotter:
 
             ax.set_ylabel(ylabel)
             ax.set_xticks(x_base)
-            ax.set_xticklabels([_scenario_label(sc) for sc in scenarios], fontsize=9.0)
+            if len(scenarios) >= 6:
+                ax.set_xticklabels(
+                    [_scenario_label(sc) for sc in scenarios],
+                    fontsize=8.2,
+                    rotation=28,
+                    ha="right",
+                )
+            else:
+                ax.set_xticklabels([_scenario_label(sc) for sc in scenarios], fontsize=9.0)
             _style_2d_axis(ax)
             ax.tick_params(axis="x", direction="out", length=4.0, width=0.8)
 
@@ -895,6 +905,11 @@ class PaperPlotter:
             fontweight="bold",
         )
         fig.subplots_adjust(
-            top=0.875, bottom=0.085, left=0.07, right=0.98, hspace=0.30, wspace=0.28
+            top=0.875,
+            bottom=0.14 if len(scenarios) >= 6 else 0.085,
+            left=0.065,
+            right=0.985,
+            hspace=0.42 if len(scenarios) >= 6 else 0.30,
+            wspace=0.25,
         )
         return _save_figure(fig, out_path, dpi=self._dpi)
