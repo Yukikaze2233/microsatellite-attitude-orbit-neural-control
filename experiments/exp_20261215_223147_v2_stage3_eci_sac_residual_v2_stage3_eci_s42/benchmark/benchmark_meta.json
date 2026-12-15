@@ -1,0 +1,36 @@
+{
+  "generated_at": "2026-12-15T23:06:38+00:00",
+  "controllers": [
+    "pd",
+    "smc",
+    "mpc",
+    "sac_residual_v2",
+    "sac_residual_v2_stage3_eci"
+  ],
+  "scenarios": [
+    "s1_nominal",
+    "s2_large_sat",
+    "s3_robust_dr",
+    "s4_evasive_eci",
+    "s5_long_orbit_eci",
+    "s6_noisy_obs_eci",
+    "s7_extreme_evasion_eci",
+    "s8_actuator_fault_eci"
+  ],
+  "duration_override_s": null,
+  "mc_runs_cap": 3,
+  "device": "cpu",
+  "training_log": "results/full_s1_s8_stage3_eci/progressive_0_to_78k_metrics.jsonl",
+  "runtime": {
+    "git_sha": "69fa3b4",
+    "git_branch": "main",
+    "git_dirty": true,
+    "python": "3.12.16",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+    "cpu_count": 20,
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cpu",
+    "torch_threads": 1,
+    "cuda_available": false
+  }
+}

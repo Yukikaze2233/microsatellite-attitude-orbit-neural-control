@@ -112,8 +112,13 @@ class OffPolicyTrainer:
         """从训练快照恢复智能体权重、优化器状态、最佳回报与课程进度，返回已训练步数。"""
         ckpt = load_train_checkpoint(path, device=self._device)
         self._agent.load_state_dict(ckpt["agent_state"])
-        self._best_eval_stage = int(ckpt.get("best_eval_stage", -1))
-        self._best_eval_return = float(ckpt.get("best_eval_return", -math.inf))
+        if self.best_actor_path.is_file():
+            self._best_eval_stage = int(ckpt.get("best_eval_stage", -1))
+            self._best_eval_return = float(ckpt.get("best_eval_return", -math.inf))
+        else:
+            # 迁移微调至新输出目录时重置最优基准，确保在新目标域（如真实 ECI/噪测）正常择优保存
+            self._best_eval_stage = -1
+            self._best_eval_return = -math.inf
         self._start_step = int(ckpt.get("global_step", 0))
         curr_state = ckpt.get("curriculum_state")
         if self._train_env.curriculum is not None and isinstance(curr_state, dict):

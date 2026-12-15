@@ -61,7 +61,8 @@ _CONTROLLER_STYLE_MAP: dict[str, tuple[str, str, float]] = {
     "smc": ("#E69F00", "-.", 1.7),
     "mpc": ("#009E73", "--", 1.8),
     "sac_residual": ("#D55E00", "-", 2.0),
-    "sac_residual_v2": ("#D55E00", "-", 2.0),
+    "sac_residual_v2": ("#D55E00", "--", 1.9),
+    "sac_residual_v2_stage3_eci": ("#A50026", "-", 2.2),
     "td3_residual": ("#CC79A7", "-", 1.9),
     "sac_direct": ("#56B4E9", ":", 1.8),
     "rl_policy": ("#D55E00", "-", 2.0),
@@ -72,7 +73,8 @@ _CONTROLLER_LABELS: dict[str, str] = {
     "smc": "滑模控制 (SMC)",
     "mpc": "模型预测控制 (MPC)",
     "sac_residual": "残差 SAC",
-    "sac_residual_v2": "残差 SAC (v2)",
+    "sac_residual_v2": "残差 SAC (LVLH零样本)",
+    "sac_residual_v2_stage3_eci": "残差 SAC (Stage3-ECI)",
     "td3_residual": "残差 TD3",
     "sac_direct": "直驱 SAC",
     "rl_policy": "残差 RL 策略",
@@ -83,7 +85,11 @@ _SCENARIO_SHORT_LABELS: dict[str, str] = {
     "s2_large_sat": "S2 大初偏饱和",
     "s3_robust_dr": "S3 鲁棒摄动",
     "s4_maneuver": "S4 目标机动",
-    "s4_evasive_eci": "S4-v2 ECI规避",
+    "s4_evasive_eci": "S4 ECI规避",
+    "s5_long_orbit_eci": "S5 ECI长弧",
+    "s6_noisy_obs_eci": "S6 ECI噪测",
+    "s7_extreme_evasion_eci": "S7 ECI强规避",
+    "s8_actuator_fault_eci": "S8 ECI推力故障",
 }
 
 _AXIS_COLORS: tuple[str, str, str] = ("#0072B2", "#E69F00", "#009E73")

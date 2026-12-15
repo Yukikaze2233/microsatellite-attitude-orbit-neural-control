@@ -29,9 +29,9 @@ from microsat_ipac.core.config_loader import (
     load_config,
     parse_physical_config,
 )
-from microsat_ipac.core.models import State6DOF, compute_tracking_error
+from microsat_ipac.core.models import ControlCommand, State6DOF, compute_tracking_error
 from microsat_ipac.core.protocols import Controller, DisturbanceModel, EvasionPolicy, Plant
-from microsat_ipac.core.quaternion import euler_zyx_to_quat, quat_mul
+from microsat_ipac.core.quaternion import axis_angle_to_quat, euler_zyx_to_quat, quat_mul
 from microsat_ipac.core.registry import build_controller
 from microsat_ipac.dynamics.disturbances import (
     CompositeDisturbance,
@@ -167,6 +167,56 @@ class BenchmarkMatrixResult:
     rows: list[BenchmarkSummaryRow]
     traces_by_scenario: dict[str, dict[str, EpisodeTrace]]
     scenarios: dict[str, ScenarioMetadata]
+
+
+def _corrupt_state(
+    state: State6DOF,
+    noise_cfg: Mapping[str, Any],
+    rng: np.random.Generator,
+) -> State6DOF:
+    """为闭环导航量测叠加可复现高斯传感器噪声（控制器仅见噪声量测，物理与指标仍用真值）。"""
+    if not noise_cfg or not bool(noise_cfg.get("enabled", True)):
+        return state
+    pos_std = float(noise_cfg.get("pos_std_m", 0.0))
+    vel_std = float(noise_cfg.get("vel_std_mps", 0.0))
+    att_std_rad = math.radians(float(noise_cfg.get("att_std_deg", 0.0)))
+    omega_std = float(noise_cfg.get("omega_std_rad_s", 0.0))
+    if pos_std <= 0.0 and vel_std <= 0.0 and att_std_rad <= 0.0 and omega_std <= 0.0:
+        return state
+
+    r_meas = state.r_o + (rng.normal(0.0, pos_std, size=3) if pos_std > 0.0 else 0.0)
+    v_meas = state.v_o + (rng.normal(0.0, vel_std, size=3) if vel_std > 0.0 else 0.0)
+    if att_std_rad > 0.0:
+        axis = rng.normal(size=3)
+        norm = float(np.linalg.norm(axis))
+        axis = axis / norm if norm > 1e-9 else np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        q_meas = quat_mul(state.q_ob, axis_angle_to_quat(axis, float(rng.normal(0.0, att_std_rad))))
+    else:
+        q_meas = state.q_ob
+    w_meas = state.omega_b + (rng.normal(0.0, omega_std, size=3) if omega_std > 0.0 else 0.0)
+    return State6DOF(r_o=r_meas, v_o=v_meas, q_ob=q_meas, omega_b=w_meas)
+
+
+def _apply_actuator_fault(
+    cmd: ControlCommand,
+    fault_cfg: Mapping[str, Any],
+    t_cur: float,
+    limits: ActuatorLimits,
+) -> ControlCommand:
+    """按工况配置在指定时刻注入推力器/飞轮效能衰减故障（对所有控制器盲注入）。"""
+    if not fault_cfg or not bool(fault_cfg.get("enabled", True)):
+        return cmd
+    start_s = float(fault_cfg.get("start_s", 0.0))
+    if t_cur < start_s:
+        return cmd
+    f_scale = np.asarray(_as_vec3_tuple(fault_cfg.get("force_scale"), (1.0, 1.0, 1.0)))
+    t_scale = np.asarray(_as_vec3_tuple(fault_cfg.get("torque_scale"), (1.0, 1.0, 1.0)))
+    return ControlCommand(
+        force_b=cmd.force_b * f_scale,
+        torque_b=cmd.torque_b * t_scale,
+        force_saturated=cmd.force_saturated,
+        torque_saturated=cmd.torque_saturated,
+    ).clip(limits)
 
 
 def _as_vec3_tuple(raw: Any, default: tuple[float, float, float]) -> tuple[float, float, float]:
@@ -628,6 +678,9 @@ class BenchmarkRunner:
 
         ctrl_inst.reset()
         state = initial_state
+        noise_sec: Mapping[str, Any] = cfg_dict.get("sensor_noise", {})
+        fault_sec: Mapping[str, Any] = cfg_dict.get("actuator_fault", {})
+        sensor_rng = np.random.default_rng(run_seed + 10_007)
 
         t_arr = np.empty(n_steps, dtype=np.float64)
         r_o_arr = np.empty((n_steps, 3), dtype=np.float64)
@@ -644,14 +697,16 @@ class BenchmarkRunner:
 
         for k in range(n_steps):
             t_cur = k * dt_ctrl
-            ref = guidance.compute_reference(t_cur, state)
+            meas_state = _corrupt_state(state, noise_sec, sensor_rng)
+            ref = guidance.compute_reference(t_cur, meas_state)
 
             # 严格只计 controller.compute(...) 单步耗时，保证 PD / SMC / MPC / NN 测速公平
             t_start = time.perf_counter()
-            cmd = ctrl_inst.compute(state, ref, t_cur)
+            cmd = ctrl_inst.compute(meas_state, ref, t_cur)
             cpu_arr[k] = (time.perf_counter() - t_start) * 1000.0
 
-            cmd_applied = cmd.clip(active_limits)
+            cmd_clipped = cmd.clip(active_limits)
+            cmd_applied = _apply_actuator_fault(cmd_clipped, fault_sec, t_cur, active_limits)
             next_state, _ = plant.step_control(state, cmd_applied, t_cur)
             t_next = (k + 1) * dt_ctrl
 

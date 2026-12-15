@@ -24,6 +24,7 @@ from microsat_ipac.core.normalizer import (
     compose_command,
 )
 from microsat_ipac.core.protocols import Controller, GuidanceLaw, Plant, SafetyFilter
+from microsat_ipac.core.quaternion import axis_angle_to_quat, quat_mul
 from microsat_ipac.core.types import Vec6
 from microsat_ipac.dynamics.eci_dual import DualEciPlant
 from microsat_ipac.envs.curriculum import CurriculumScheduler, CurriculumStage
@@ -57,6 +58,13 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         auto_promote_curriculum: bool = False,
         safety_filter: SafetyFilter | None = None,
         estimator_alpha_ema: float = 0.35,
+        obs_noise_enabled: bool = False,
+        obs_noise_pos_std_m: float = 0.05,
+        obs_noise_vel_std_mps: float = 0.005,
+        obs_noise_att_std_deg: float = 0.05,
+        obs_noise_omega_std_rad_s: float = 0.0005,
+        actuator_fault_prob: float = 0.0,
+        actuator_fault_scale_min: float = 0.75,
     ) -> None:
         super().__init__()
         self.metadata = {"render_modes": []}
@@ -105,6 +113,17 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         self._auto_promote = bool(auto_promote_curriculum)
         self._safety_filter = safety_filter
         self._estimator = SlidingWindowAccelEstimator(nominal_cfg, alpha_ema=estimator_alpha_ema)
+        self._obs_noise_enabled = bool(obs_noise_enabled)
+        self._obs_noise_max = (
+            float(obs_noise_pos_std_m),
+            float(obs_noise_vel_std_mps),
+            math.radians(float(obs_noise_att_std_deg)),
+            float(obs_noise_omega_std_rad_s),
+        )
+        self._act_fault_prob = float(actuator_fault_prob)
+        self._act_fault_min = float(actuator_fault_scale_min)
+        self._ep_noise_scale: float = 0.0
+        self._ep_force_scale = np.ones(3, dtype=np.float64)
 
         clip_val = float(self._normalizer.cfg.obs_clip)
         self.observation_space = spaces.Box(
@@ -150,6 +169,25 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         if self._obs_dim == 18:
             return self._normalizer.transform_error_18(err, a_hat_t=self._estimator.estimate)
         return self._normalizer.transform_error(err)
+
+    def _measure_state(self, state: State6DOF) -> State6DOF:
+        """若启用训练期导航量测噪声，按当前回合采样噪声强度生成带噪量测状态。"""
+        s = self._ep_noise_scale
+        if s <= 0.0:
+            return state
+        p_std, v_std, a_std, w_std = (v * s for v in self._obs_noise_max)
+        r_m = state.r_o + (self._rng.normal(0.0, p_std, size=3) if p_std > 0.0 else 0.0)
+        v_m = state.v_o + (self._rng.normal(0.0, v_std, size=3) if v_std > 0.0 else 0.0)
+        if a_std > 0.0:
+            axis = self._rng.normal(size=3)
+            norm = float(np.linalg.norm(axis))
+            axis = axis / norm if norm > 1e-9 else np.array([1.0, 0.0, 0.0], dtype=np.float64)
+            angle = float(self._rng.normal(0.0, a_std))
+            q_m = quat_mul(state.q_ob, axis_angle_to_quat(axis, angle))
+        else:
+            q_m = state.q_ob
+        w_m = state.omega_b + (self._rng.normal(0.0, w_std, size=3) if w_std > 0.0 else 0.0)
+        return State6DOF(r_o=r_m, v_o=v_m, q_ob=q_m, omega_b=w_m)
 
     def _apply_episode_sample(self, sample: EpisodeSample) -> None:
         if isinstance(self._plant, DualEciPlant):
@@ -209,20 +247,32 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         self._ep_pt_sq_sum = 0.0
         self._ep_obs_hits = 0
         self._ep_delta_v = 0.0
+        # 每回合按 [0, 1] 随机化量测噪声幅值与推力效能故障，兼顾无噪精密与带噪容错
+        self._ep_noise_scale = (
+            float(self._rng.uniform(0.0, 1.0)) if self._obs_noise_enabled else 0.0
+        )
+        if self._act_fault_prob > 0.0 and float(self._rng.random()) < self._act_fault_prob:
+            self._ep_force_scale = self._rng.uniform(self._act_fault_min, 1.0, size=3)
+        else:
+            self._ep_force_scale = np.ones(3, dtype=np.float64)
 
-        self._estimator.update(0.0, self._state, applied_cmd=None)
-        self._ref = self._guidance.compute_reference(0.0, self._state)
-        err = compute_tracking_error(
+        meas0 = self._measure_state(self._state)
+        self._estimator.update(0.0, meas0, applied_cmd=None)
+        self._ref = self._guidance.compute_reference(0.0, meas0)
+        err_meas0 = compute_tracking_error(
+            meas0, self._ref, boresight_b=self._nominal_cfg.boresight_b
+        )
+        err_true0 = compute_tracking_error(
             self._state, self._ref, boresight_b=self._nominal_cfg.boresight_b
         )
         info: dict[str, Any] = {
             "t_s": 0.0,
             "curriculum_stage": self._active_stage.stage_id if self._active_stage else -1,
-            "pos_err_m": float(np.linalg.norm(err.e_r)),
-            "pointing_err_deg": math.degrees(err.pointing_err_rad),
+            "pos_err_m": float(np.linalg.norm(err_true0.e_r)),
+            "pointing_err_deg": math.degrees(err_true0.pointing_err_rad),
             "range_m": float(np.linalg.norm(self._state.r_o)),
         }
-        return self._build_obs(err), info
+        return self._build_obs(err_meas0), info
 
     def step(
         self,
@@ -242,7 +292,7 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         substeps = 0
         terminated = False
         truncated = False
-        err: TrackingError | None = None
+        err_obs: TrackingError | None = None
         pos_err_m = 0.0
         pt_err_deg = 0.0
         range_m = 0.0
@@ -256,43 +306,58 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         # 双速率分层循环：外环残差保持 action_repeat 步，内环 PD 与 RK4 仍按 5 Hz / 20 Hz 推进
         for _ in range(self._action_repeat):
             t_cur = self._step_idx * dt_ctrl
+            meas_cur = self._measure_state(self._state)
             match self._residual_mode:
                 case True:
                     assert self._base_controller is not None
-                    u_base = self._base_controller.compute(self._state, self._ref, t_cur).to_vec6()
+                    u_base = self._base_controller.compute(meas_cur, self._ref, t_cur).to_vec6()
                 case False:
                     u_base = np.zeros(6, dtype=np.float64)
 
             cmd = compose_command(
-                u_base, act_arr, self._alpha, active_limits, q_ob=self._state.q_ob
+                u_base, act_arr, self._alpha, active_limits, q_ob=meas_cur.q_ob
             )
             if self._safety_filter is not None:
-                cmd = self._safety_filter.filter(self._state, self._ref, cmd, t_cur).clip(
+                cmd = self._safety_filter.filter(meas_cur, self._ref, cmd, t_cur).clip(
                     active_limits
                 )
 
-            next_state, _ = self._plant.step_control(self._state, cmd, t_cur)
+            cmd_phys = (
+                ControlCommand(
+                    force_b=cmd.force_b * self._ep_force_scale,
+                    torque_b=cmd.torque_b,
+                    force_saturated=cmd.force_saturated,
+                    torque_saturated=cmd.torque_saturated,
+                ).clip(active_limits)
+                if self._act_fault_prob > 0.0
+                else cmd
+            )
+            next_state, _ = self._plant.step_control(self._state, cmd_phys, t_cur)
             self._step_idx += 1
             substeps += 1
             t_next = self._step_idx * dt_ctrl
             self._state = next_state
 
-            self._estimator.update(t_next, self._state, applied_cmd=cmd)
-            self._ref = self._guidance.compute_reference(t_next, self._state)
-            err = compute_tracking_error(
+            meas_next = self._measure_state(self._state)
+            self._estimator.update(t_next, meas_next, applied_cmd=cmd)
+            self._ref = self._guidance.compute_reference(t_next, meas_next)
+            err_obs = compute_tracking_error(
+                meas_next, self._ref, boresight_b=self._nominal_cfg.boresight_b
+            )
+            err_true = compute_tracking_error(
                 self._state, self._ref, boresight_b=self._nominal_cfg.boresight_b
             )
 
-            pos_err_m = float(np.linalg.norm(err.e_r))
-            pt_err_deg = math.degrees(err.pointing_err_rad)
+            pos_err_m = float(np.linalg.norm(err_true.e_r))
+            pt_err_deg = math.degrees(err_true.pointing_err_rad)
             range_m = float(np.linalg.norm(self._state.r_o))
-            in_fov = self._obs_cfg.is_in_fov(err.pointing_err_rad)
+            in_fov = self._obs_cfg.is_in_fov(err_true.pointing_err_rad)
             in_range = self._obs_cfg.is_in_range(range_m)
             is_observed = in_fov and in_range
 
             u_cmd_vec = cmd.to_vec6()
             step_reward, reward_terms = self._reward_fn.compute(
-                err,
+                err_true,
                 u_cmd_vec,
                 self._prev_u_cmd,
                 is_first_step=(self._step_idx == 1),
@@ -306,7 +371,7 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
             if is_observed:
                 self._ep_obs_hits += 1
             self._ep_delta_v += (
-                float(np.linalg.norm(cmd.force_b)) / self._plant.config.mass_kg * dt_ctrl
+                float(np.linalg.norm(cmd_phys.force_b)) / self._plant.config.mass_kg * dt_ctrl
             )
 
             diverged = (not math.isfinite(pos_err_m)) or pos_err_m > self._max_pos_err_m
@@ -321,7 +386,7 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
             if terminated or truncated:
                 break
 
-        assert err is not None
+        assert err_obs is not None
         info: dict[str, Any] = {
             "t_s": t_next,
             "substeps": substeps,
@@ -354,4 +419,4 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
                 )
                 info["curriculum_promoted"] = promoted
 
-        return self._build_obs(err), float(total_reward), terminated, truncated, info
+        return self._build_obs(err_obs), float(total_reward), terminated, truncated, info

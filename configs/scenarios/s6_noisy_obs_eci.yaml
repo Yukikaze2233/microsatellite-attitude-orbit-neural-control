@@ -1,0 +1,39 @@
+# 压力工况六（S6）：真实双星 ECI + 星敏感器/激光雷达/陀螺量测噪声抗噪检验（N=3 MC）
+_base_: ../base_microsat.yaml
+
+scenario:
+  id: s6_noisy_obs_eci
+  name: 真实 ECI 双星含传感器量测噪声规避观测
+  description: 真实双星 ECI+J2 轨道叠加强规避与相对位速/星敏/陀螺高斯量测噪声，验证无作弊滑窗估计与策略抗噪能力
+  orbit_model: dual_eci
+  monte_carlo_runs: 3
+  initial_error:
+    position_o_m: [5.0, -5.0, 3.0]
+    velocity_o_mps: [0.03, -0.02, 0.015]
+    attitude_euler_deg: [12.0, -10.0, 8.0]
+    omega_b_rad_s: [0.008, -0.006, 0.005]
+
+sensor_noise:
+  enabled: true
+  pos_std_m: 0.05
+  vel_std_mps: 0.005
+  att_std_deg: 0.05
+  omega_std_rad_s: 0.0005
+
+evasion:
+  mode: reactive_mixed
+  accel_min_mps2: 0.005
+  accel_max_mps2: 0.014
+  trigger_range_m: 180.0
+  start_s: 25.0
+  switch_period_s: 45.0
+
+disturbances:
+  enable_j2: true
+  enable_gravity_gradient: true
+  enable_periodic_external: true
+  enable_step_disturbance: false
+  enable_target_maneuver: true
+
+simulation:
+  duration_s: 240.0

@@ -123,4 +123,11 @@ def make_env_from_config(
         randomizer=randomizer,
         auto_promote_curriculum=auto_promote_curriculum,
         safety_filter=safety_filter,
+        obs_noise_enabled=bool(train_sec.get("obs_noise_enabled", False)),
+        obs_noise_pos_std_m=float(train_sec.get("obs_noise_pos_std_m", 0.05)),
+        obs_noise_vel_std_mps=float(train_sec.get("obs_noise_vel_std_mps", 0.005)),
+        obs_noise_att_std_deg=float(train_sec.get("obs_noise_att_std_deg", 0.05)),
+        obs_noise_omega_std_rad_s=float(train_sec.get("obs_noise_omega_std_rad_s", 0.0005)),
+        actuator_fault_prob=float(train_sec.get("actuator_fault_prob", 0.0)),
+        actuator_fault_scale_min=float(train_sec.get("actuator_fault_scale_min", 0.75)),
     )

@@ -1,0 +1,33 @@
+# Stage 3 渐进高保真迁移微调配置：真实双星 ECI+J2 轨道 + 随机传感器量测噪声 + 推力器衰减容错
+_base_: ./sac_residual_v2.yaml
+
+scenario:
+  orbit_model: dual_eci
+
+algo:
+  name: sac_residual_v2_stage3_eci
+  reward:
+    # 适度增强动作平滑权重（0.02 -> 0.08），抑制含传感器量测噪声时的执行器高频抖振
+    w_du: 0.08
+    w_u: 0.06
+  train:
+    action_repeat: 5
+    gamma: 0.98
+    tau: 0.01
+    actor_lr: 8.0e-5
+    critic_lr: 5.0e-4
+    alpha_lr: 1.0e-4
+    init_alpha: 0.01
+    eq_anchor_weight: 2.0
+    warmup_steps: 0
+    actor_warmup_steps: 600
+    stage_critic_warmup_steps: 0
+    obs_noise_enabled: true
+    obs_noise_pos_std_m: 0.06
+    obs_noise_vel_std_mps: 0.006
+    obs_noise_att_std_deg: 0.06
+    obs_noise_omega_std_rad_s: 0.0006
+    actuator_fault_prob: 0.35
+    actuator_fault_scale_min: 0.75
+    curriculum_enabled: true
+    domain_randomization_enabled: true

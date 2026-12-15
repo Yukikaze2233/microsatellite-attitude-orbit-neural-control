@@ -1,0 +1,38 @@
+# 压力工况八（S8）：真实双星 ECI + 推力器效能 25% 衰减在线故障容错检验
+_base_: ../base_microsat.yaml
+
+scenario:
+  id: s8_actuator_fault_eci
+  name: 真实 ECI 推力器效能衰减故障与主动规避容错
+  description: t=40s 突发三轴推力器效能衰减（X/Y 轴损失 25%，Z 轴损失 20%），在目标主动规避下检验控制器盲自适应容错能力
+  orbit_model: dual_eci
+  monte_carlo_runs: 1
+  initial_error:
+    position_o_m: [6.0, -6.0, 3.0]
+    velocity_o_mps: [0.04, -0.03, 0.02]
+    attitude_euler_deg: [15.0, -10.0, 8.0]
+    omega_b_rad_s: [0.01, -0.008, 0.006]
+
+actuator_fault:
+  enabled: true
+  start_s: 40.0
+  force_scale: [0.75, 0.75, 0.80]
+  torque_scale: [1.0, 1.0, 1.0]
+
+evasion:
+  mode: reactive_mixed
+  accel_min_mps2: 0.005
+  accel_max_mps2: 0.014
+  trigger_range_m: 180.0
+  start_s: 25.0
+  switch_period_s: 45.0
+
+disturbances:
+  enable_j2: true
+  enable_gravity_gradient: true
+  enable_periodic_external: true
+  enable_step_disturbance: false
+  enable_target_maneuver: true
+
+simulation:
+  duration_s: 240.0

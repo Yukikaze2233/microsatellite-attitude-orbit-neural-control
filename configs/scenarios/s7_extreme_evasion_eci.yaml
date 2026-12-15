@@ -1,0 +1,37 @@
+# 压力工况七（S7）：真实双星 ECI 大初偏 + 摄动 + 极限强甩脱规避边界压力检验
+_base_: ../base_microsat.yaml
+
+scenario:
+  id: s7_extreme_evasion_eci
+  name: 真实 ECI 大初偏摄动与极限强规避边界考验
+  description: 大初偏（~27m / 58°）+ ±10% 质量惯量摄动 + 0.020 m/s² 高强反应式甩脱规避，逼近推力与 15° 视场约束边界
+  orbit_model: dual_eci
+  monte_carlo_runs: 3
+  initial_error:
+    position_o_m: [18.0, -16.0, 12.0]
+    velocity_o_mps: [0.12, -0.10, 0.06]
+    attitude_euler_deg: [40.0, -35.0, 25.0]
+    omega_b_rad_s: [0.025, -0.02, 0.015]
+
+perturbation:
+  mass_scale_range: [0.90, 1.10]
+  inertia_scale_range: [0.90, 1.10]
+  offdiag_perturbation_ratio: 0.10
+
+evasion:
+  mode: reactive_mixed
+  accel_min_mps2: 0.008
+  accel_max_mps2: 0.020
+  trigger_range_m: 190.0
+  start_s: 15.0
+  switch_period_s: 35.0
+
+disturbances:
+  enable_j2: true
+  enable_gravity_gradient: true
+  enable_periodic_external: true
+  enable_step_disturbance: false
+  enable_target_maneuver: true
+
+simulation:
+  duration_s: 240.0
