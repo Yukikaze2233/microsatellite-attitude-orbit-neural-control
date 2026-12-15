@@ -52,7 +52,9 @@ class ConfigValidationError(ConfigError):
 
 def _ensure_finite_float(value: Any, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ConfigValidationError(f"参数 '{name}' 必须为数值类型，实际为 {type(value).__name__}。")
+        raise ConfigValidationError(
+            f"参数 '{name}' 必须为数值类型，实际为 {type(value).__name__}。"
+        )
     result = float(value)
     if not math.isfinite(result):
         raise ConfigValidationError(f"参数 '{name}' 必须为有限实数，实际为 {result}。")
@@ -86,7 +88,9 @@ def _require_mapping(parent: Mapping[str, Any], key: str) -> Mapping[str, Any]:
         raise ConfigValidationError(f"缺少必需的配置段 '{key}'。")
     section = parent[key]
     if not isinstance(section, Mapping):
-        raise ConfigValidationError(f"配置段 '{key}' 必须为映射表，实际为 {type(section).__name__}。")
+        raise ConfigValidationError(
+            f"配置段 '{key}' 必须为映射表，实际为 {type(section).__name__}。"
+        )
     return section
 
 
@@ -145,7 +149,9 @@ class SpacecraftParams:
         inv_inertia.setflags(write=False)
 
         if len(self.payload_boresight_b) != 3:
-            raise ConfigValidationError("参数 'spacecraft.payload_boresight_b' 必须为 3 维单位矢量。")
+            raise ConfigValidationError(
+                "参数 'spacecraft.payload_boresight_b' 必须为 3 维单位矢量。"
+            )
         boresight = tuple(
             _ensure_finite_float(comp, f"spacecraft.payload_boresight_b[{idx}]")
             for idx, comp in enumerate(self.payload_boresight_b)
@@ -271,14 +277,14 @@ class SimulationParams:
 
         if dt_control < dt_physics:
             raise ConfigValidationError(
-                f"控制周期 dt_control ({dt_control}) 不能小于物理积分步长 dt_physics ({dt_physics})。"
+                f"控制周期 dt_control ({dt_control}) 不能小于物理步长 dt_physics ({dt_physics})。"
             )
         substeps = round(dt_control / dt_physics)
         if substeps < 1 or not math.isclose(
             substeps * dt_physics, dt_control, rel_tol=1e-9, abs_tol=1e-12
         ):
             raise ConfigValidationError(
-                f"控制周期 dt_control ({dt_control}) 必须为物理步长 dt_physics ({dt_physics}) 的整数倍。"
+                f"控制周期 dt_control ({dt_control}) 必须为 dt_physics ({dt_physics}) 的整数倍。"
             )
 
         object.__setattr__(self, "integrator", self.integrator.strip().lower())
@@ -380,7 +386,8 @@ def _collect_layers_postorder(
     raw_doc: Any = yaml.safe_load(resolved_path.read_text(encoding="utf-8"))
     if not isinstance(raw_doc, dict):
         raise ConfigValidationError(
-            f"配置文件 '{resolved_path}' 根节点必须为 YAML 映射表，实际为 {type(raw_doc).__name__}。"
+            f"配置文件 '{resolved_path}' 根节点必须为 YAML 映射表，"
+            f"实际为 {type(raw_doc).__name__}。"
         )
 
     current: ConfigDict = copy.deepcopy(raw_doc)

@@ -10,7 +10,7 @@ from numpy.typing import NDArray
 type Vec3 = NDArray[np.float64]        # (3,) 三维实数矢量
 type Quat4 = NDArray[np.float64]       # (4,) 标量在前 Hamilton 单位四元数 [q0, q1, q2, q3]
 type Vec6 = NDArray[np.float64]        # (6,) 六维控制矢量 [Fx, Fy, Fz, taux, tauy, tauz]
-type Vec13 = NDArray[np.float64]       # (13,) 六自由度状态矢量 [r_o(3), v_o(3), q_ob(4), omega_b(3)]
+type Vec13 = NDArray[np.float64]       # (13,) 6-DOF 状态矢量 [r_o(3), v_o(3), q_ob(4), omega_b(3)]
 type Mat3 = NDArray[np.float64]        # (3, 3) 三阶实数矩阵
 type Mat4x3 = NDArray[np.float64]      # (4, 3) 四元数运动学映射矩阵 Xi(q)
 type Obs15 = NDArray[np.float32]       # (15,) 神经网络归一化观测矢量

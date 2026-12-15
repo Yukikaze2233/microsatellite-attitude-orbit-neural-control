@@ -1,0 +1,63 @@
+# microsat_ipac Docker Compose 配置（WSL2 / Linux 宿主机原生开发）
+# 常用命令：
+#   构建轻量仿真镜像：docker compose build dev
+#   启动并进入容器：  docker compose run --rm dev bash
+#   一键运行测试套件：docker compose run --rm dev pytest -v
+#   一键静态规范检查：docker compose run --rm dev ruff check src tests
+#   一键类型严格检查：docker compose run --rm dev mypy --strict src
+
+services:
+  dev:
+    image: microsat-ipac:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+      args:
+        UID: ${HOST_UID:-1000}
+        GID: ${HOST_GID:-1000}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    container_name: microsat-ipac-dev
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    environment:
+      - MPLBACKEND=Agg
+      - PYTHONUNBUFFERED=1
+      - PYTHONPATH=/workspace/src
+    ipc: host
+    stdin_open: true
+    tty: true
+    command: ["sleep", "infinity"]
+
+  # 可选本地/服务器 GPU 训练容器（显式启用：docker compose --profile gpu run --rm gpu bash）
+  gpu:
+    profiles: ["gpu"]
+    image: microsat-ipac:gpu
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: gpu
+      args:
+        UID: ${HOST_UID:-1000}
+        GID: ${HOST_GID:-1000}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    container_name: microsat-ipac-gpu
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    environment:
+      - MPLBACKEND=Agg
+      - PYTHONUNBUFFERED=1
+      - PYTHONPATH=/workspace/src
+    ipc: host
+    stdin_open: true
+    tty: true
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    command: ["/bin/bash"]

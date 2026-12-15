@@ -270,10 +270,7 @@ def compute_tracking_error(
     omega_e = state.omega_b - c_e.T @ ref.omega_d
 
     r_norm = float(np.linalg.norm(state.r_o))
-    if r_norm > 1e-9:
-        u_los_o = -state.r_o / r_norm
-    else:
-        u_los_o = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+    u_los_o = -state.r_o / r_norm if r_norm > 1e-9 else np.array([1.0, 0.0, 0.0], dtype=np.float64)
     u_los_b = quat_to_dcm(state.q_ob).T @ u_los_o
 
     if boresight_b is None:

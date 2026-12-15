@@ -19,6 +19,8 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -35,8 +37,11 @@ from microsat_ipac.core.quaternion import (
 )
 from microsat_ipac.core.types import Quat4, Vec3
 
+_scipy_expm: Callable[[NDArray[np.float64]], Any] | None
 try:  # 可选 SciPy 加速/对照入口；无 SciPy 时 100% 退回纯 NumPy Padé(6,6)
-    from scipy.linalg import expm as _scipy_expm  # type: ignore[import-not-found]
+    from scipy.linalg import expm as _raw_scipy_expm
+
+    _scipy_expm = _raw_scipy_expm
 except ImportError:
     _scipy_expm = None
 

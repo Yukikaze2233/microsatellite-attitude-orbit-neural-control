@@ -287,7 +287,7 @@ class TestT2NaturalFlyaroundEllipse(unittest.TestCase):
             return np.concatenate((y[3:6], nonlinear_relative_accel(y[0:3], y[3:6], self.orbit)))
 
         y = np.concatenate((self.r0, self.v0))
-        steps = int(math.floor(self.period))
+        steps = math.floor(self.period)
         for k in range(steps):
             y = rk4.step(rhs, float(k), y, 1.0)
         np.testing.assert_allclose(self.states[steps].r_o, y[0:3], rtol=0.0, atol=1e-9)

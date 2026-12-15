@@ -22,7 +22,9 @@ from microsat_ipac.core.types import J2_EARTH, MU_EARTH, R_EARTH, Mat3, Vec3, Ve
 
 def _check_finite(value: float, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ConfigValidationError(f"参数 '{name}' 必须为数值类型，实际为 {type(value).__name__}。")
+        raise ConfigValidationError(
+            f"参数 '{name}' 必须为数值类型，实际为 {type(value).__name__}。"
+        )
     out = float(value)
     if not math.isfinite(out):
         raise ConfigValidationError(f"参数 '{name}' 必须为有限实数，实际为 {out}。")
@@ -285,7 +287,8 @@ class MicroSatConfig:
 
         if len(offdiag_delta) != 3:
             raise ConfigValidationError(
-                f"参数 'offdiag_delta' 必须为三元组 (d_xy, d_xz, d_yz)，实际长度为 {len(offdiag_delta)}。"
+                "参数 'offdiag_delta' 必须为三元组 (d_xy, d_xz, d_yz)，"
+                f"实际长度为 {len(offdiag_delta)}。"
             )
         d_xy = _check_finite(offdiag_delta[0], "offdiag_delta[0]")
         d_xz = _check_finite(offdiag_delta[1], "offdiag_delta[1]")

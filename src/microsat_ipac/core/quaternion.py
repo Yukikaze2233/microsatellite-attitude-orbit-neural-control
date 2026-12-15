@@ -1,7 +1,7 @@
 """标量在前 Hamilton 单位四元数与 SO(3) 姿态代数纯 NumPy 工具库。
 
 坐标系与旋转约定（与 ARCHITECTURE.md 第 3 节严格一致）：
-- 四元数统一采用标量在前 Hamilton 格式 ``q = [q0, q1, q2, q3]``（``q0`` 为标量部，``q_v = [q1, q2, q3]`` 为矢量部）。
+- 四元数采用标量在前 Hamilton 格式 ``q = [q0, q1, q2, q3]``（``q0`` 为标量部，``q_v`` 为矢量部）。
 - ``q_ob`` 表示由卫星本体系 ``F_b`` 到目标 LVLH 轨道系 ``F_o`` 的姿态旋转：
   ``v_o = C_ob(q_ob) @ v_b``，``v_b = C_ob(q_ob).T @ v_o``。
 - 旋转矩阵公式：``C_ob(q) = (q0^2 - ||q_v||^2) I_3 + 2 q_v q_v^T + 2 q0 [q_v]_x``，
@@ -47,13 +47,14 @@ def _canonicalize_sign(q: Quat4) -> Quat4:
     if float(q[0]) < -_NORM_EPS:
         return -q
     if abs(float(q[0])) <= _NORM_EPS:
+        out = q.copy()
         for idx in range(1, 4):
             val = float(q[idx])
             if val < -_NORM_EPS:
-                return -q
+                out = -q
+                break
             if val > _NORM_EPS:
                 break
-        out = q.copy()
         out[0] = 0.0
         return out
     return q
@@ -242,9 +243,7 @@ def quat_error(q_d: ArrayLike, q_ob: ArrayLike) -> Quat4:
     qd_unit = quat_normalize(q_d)
     qob_unit = quat_normalize(q_ob)
     q_e = quat_normalize(quat_mul(quat_conj(qd_unit), qob_unit), canonical=False)
-    if float(q_e[0]) < 0.0:
-        q_e = -q_e
-    return q_e
+    return _canonicalize_sign(q_e)
 
 
 def quat_angle_error(q_d: ArrayLike, q_ob: ArrayLike) -> float:

@@ -1,0 +1,31 @@
+# Git 与本地虚拟环境
+.git
+.venv
+venv
+
+# Python 缓存与测试/检查缓存
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+dist
+build
+
+# 编辑器与日志
+.vscode
+.idea
+*.log
+.DS_Store
+Thumbs.db
+
+# 大型仿真结果与中间权重（运行时通过卷挂载访问）
+results/*
+!results/.gitkeep
+checkpoints/*
+!checkpoints/release/
+checkpoints/release/*
+!checkpoints/release/.gitkeep
+*.npz
+*.tfevents*

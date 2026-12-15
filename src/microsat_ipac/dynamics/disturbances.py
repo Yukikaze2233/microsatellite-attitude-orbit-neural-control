@@ -5,7 +5,7 @@
 - `J2RelativeDisturbance`：基于目标星轨道倾角 i 与纬度幅角 u(t) = u_0 + n t 的 J_2 差分相对摄动
   （默认采用无抵消一阶梯度张量形式 G_J2(R_t) @ r_o，对称且严格无迹，零相减有效数字损失）；
 - `GravityGradientDisturbance`：刚体重力梯度力矩 tau_gg = (3 mu / R^3) r_hat_b × (J r_hat_b)；
-- `PeriodicExternalDisturbance`：正弦/余弦周期复合外扰力加速度与力矩 + 可选时间窗阶跃/脉冲 + 随机相位；
+- `PeriodicExternalDisturbance`：周期复合外扰力加速度与力矩 + 可选时间窗阶跃/脉冲与随机相位；
 - `TargetManeuverDisturbance`：工况四目标星机动加速度 -a_target(t) 在 LVLH 系的等效相对加速度；
 - `CompositeDisturbance`：不可变组合器，叠加任意多个 `DisturbanceModel`。
 """

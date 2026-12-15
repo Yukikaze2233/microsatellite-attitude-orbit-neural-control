@@ -246,7 +246,7 @@ class MicroSatPlant:
             record_every: 每隔多少个物理子步记录一次轨迹点（默认 1，首尾时刻始终记录）。
 
         Returns:
-            `(times, states)` 元组，`times` 为 `float64` 一维数组，`states` 为对应 `State6DOF` 列表。
+            `(times, states)` 元组，`times` 为一维 `float64` 数组，`states` 为 `State6DOF` 列表。
         """
         dur = float(duration_s)
         if not math.isfinite(dur) or dur < 0.0:
@@ -266,7 +266,7 @@ class MicroSatPlant:
         if dur == 0.0:
             return np.asarray(times, dtype=np.float64), states
 
-        n_full = int(math.floor(dur / step_dt))
+        n_full = math.floor(dur / step_dt)
         rem = dur - n_full * step_dt
         if rem < 1e-12 * max(1.0, step_dt):
             rem = 0.0
