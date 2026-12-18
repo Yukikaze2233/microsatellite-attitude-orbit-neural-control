@@ -33,9 +33,10 @@ def build_training_stack(
     *,
     device: str = "auto",
     seed: int = 42,
-    orbit_model: str = "lvlh",
+    orbit_model: str | None = None,
     total_steps: int | None = None,
     warmup_steps: int | None = None,
+    resume_warmup_steps: int | None = None,
     actor_warmup_steps: int | None = None,
     stage_critic_warmup_steps: int | None = None,
     reward_baseline: float | None = None,
@@ -48,6 +49,7 @@ def build_training_stack(
     updates_per_step: int | None = None,
     actor_lr: float | None = None,
     initial_stage: int = 0,
+    reset_curriculum: bool = False,
     resume_from: str | Path | None = None,
     output_dir: str | Path = "results/train_run",
 ) -> OffPolicyTrainer:
@@ -90,6 +92,10 @@ def build_training_stack(
     default_t_alpha = 0.5 * limits.torque_max_nm if residual_mode else limits.torque_max_nm
     f_alpha = float(algo_sec.get("alpha_force_n", default_f_alpha))
     t_alpha = float(algo_sec.get("alpha_torque_nm", default_t_alpha))
+    att_min_raw = algo_sec.get("att_alpha_min_nm")
+    deploy_repeat = int(
+        train_sec.get("deploy_action_repeat", train_sec.get("action_repeat", 1))
+    )
     metadata = ReleaseMetadata(
         algorithm=algo_name,
         obs_dim=agent_cfg.obs_dim,
@@ -105,14 +111,29 @@ def build_training_stack(
         normalizer_omega0_rad_s=norm_cfg.omega0_rad_s,
         normalizer_a0_mps2=norm_cfg.a0_mps2,
         normalizer_obs_clip=norm_cfg.obs_clip,
+        actor_arch=agent_cfg.actor_arch,
+        estimator_type=str(algo_sec.get("estimator_type", "ema_diff")),
+        estimator_q_accel=float(algo_sec.get("estimator_q_accel", 1.5e-5)),
+        estimator_r_pos=float(algo_sec.get("estimator_r_pos", 2.5e-3)),
+        estimator_r_vel=float(algo_sec.get("estimator_r_vel", 2.5e-5)),
+        estimator_tau_s=float(algo_sec.get("estimator_tau_s", 20.0)),
+        action_repeat=max(1, deploy_repeat),
+        att_alpha_min_nm=float(att_min_raw) if att_min_raw is not None else None,
+        att_alpha_gate_deg=float(algo_sec.get("att_alpha_gate_deg", 10.0)),
     )
 
+    actor_lr_end_raw = train_sec.get("actor_lr_end")
     trainer_cfg = TrainerConfig(
         total_steps=int(
             total_steps if total_steps is not None else train_sec.get("total_steps", 500_000)
         ),
         warmup_steps=int(
             warmup_steps if warmup_steps is not None else train_sec.get("warmup_steps", 5_000)
+        ),
+        resume_warmup_steps=int(
+            resume_warmup_steps
+            if resume_warmup_steps is not None
+            else train_sec.get("resume_warmup_steps", 0)
         ),
         actor_warmup_steps=int(
             actor_warmup_steps
@@ -151,6 +172,9 @@ def build_training_stack(
             if updates_per_step is not None
             else train_sec.get("updates_per_step", 1)
         ),
+        actor_lr_start=agent_cfg.actor_lr,
+        actor_lr_end=float(actor_lr_end_raw) if actor_lr_end_raw is not None else None,
+        pareto_eval=bool(train_sec.get("pareto_eval", False)),
         seed=int(seed),
         output_dir=Path(output_dir),
     )
@@ -163,7 +187,7 @@ def build_training_stack(
         device=dev,
     )
     if resume_from is not None:
-        trainer.load_checkpoint(resume_from)
+        trainer.load_checkpoint(resume_from, load_curriculum=not reset_curriculum)
     return trainer
 
 
@@ -171,10 +195,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="microsat_ipac 离线残差强化学习训练入口")
     parser.add_argument("--config", type=str, default="configs/algo/sac_residual_v2.yaml")
     parser.add_argument("--device", type=str, default="auto", choices=["auto", "cpu", "cuda"])
-    parser.add_argument("--orbit-model", type=str, default="lvlh", choices=["lvlh", "dual_eci"])
+    parser.add_argument(
+        "--orbit-model",
+        type=str,
+        default=None,
+        choices=["lvlh", "dual_eci"],
+        help="轨道动力学底座；默认 None 优先遵循 YAML scenario.orbit_model（未配置时回退 lvlh）。",
+    )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--total-steps", type=int, default=None)
     parser.add_argument("--warmup-steps", type=int, default=None)
+    parser.add_argument("--resume-warmup-steps", type=int, default=None)
     parser.add_argument("--actor-warmup-steps", type=int, default=None)
     parser.add_argument("--stage-critic-warmup-steps", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=None)
@@ -186,6 +217,11 @@ def main() -> None:
     parser.add_argument("--actor-lr", type=float, default=None)
     parser.add_argument("--torch-threads", type=int, default=None)
     parser.add_argument("--initial-stage", type=int, default=0)
+    parser.add_argument(
+        "--reset-curriculum",
+        action="store_true",
+        help="从检查点续训时忽略旧课程阶段，按 --initial-stage 重置课程进度。",
+    )
     parser.add_argument("--resume", type=str, default=None)
     parser.add_argument(
         "--output-dir",
@@ -253,6 +289,7 @@ def main() -> None:
             orbit_model=args.orbit_model,
             total_steps=args.total_steps,
             warmup_steps=args.warmup_steps,
+            resume_warmup_steps=args.resume_warmup_steps,
             actor_warmup_steps=args.actor_warmup_steps,
             stage_critic_warmup_steps=args.stage_critic_warmup_steps,
             batch_size=args.batch_size,
@@ -263,6 +300,7 @@ def main() -> None:
             updates_per_step=args.updates_per_step,
             actor_lr=args.actor_lr,
             initial_stage=args.initial_stage,
+            reset_curriculum=args.reset_curriculum,
             resume_from=args.resume,
             output_dir=out_dir,
         )

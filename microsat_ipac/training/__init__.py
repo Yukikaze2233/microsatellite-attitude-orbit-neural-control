@@ -10,6 +10,7 @@ from microsat_ipac.training.checkpoint import (
     save_train_checkpoint,
 )
 from microsat_ipac.training.networks import (
+    DecoupledSquashedGaussianActor,
     DeterministicActor,
     MLPBackbone,
     PolicyActor,
@@ -23,6 +24,7 @@ from microsat_ipac.training.trainer import OffPolicyTrainer, TrainerConfig
 
 __all__ = [
     "AgentConfig",
+    "DecoupledSquashedGaussianActor",
     "DeterministicActor",
     "MLPBackbone",
     "OffPolicyTrainer",

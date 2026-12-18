@@ -27,6 +27,8 @@ class RewardWeights:
     k_r: float = 0.1
     w_theta: float = 2.0
     k_theta: float = 2.0
+    w_theta_fine: float = 0.0
+    k_theta_fine: float = 18.0
     w_v: float = 0.2
     w_omega: float = 0.5
     w_u: float = 0.05
@@ -35,6 +37,7 @@ class RewardWeights:
     w_fov_penalty: float = 1.0
     w_range_penalty: float = 0.5
     diverge_penalty: float = 20.0
+    fov_margin_shaping: bool = False
 
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any] | None) -> RewardWeights:
@@ -45,6 +48,8 @@ class RewardWeights:
             k_r=float(data.get("k_r", 0.1)),
             w_theta=float(data.get("w_theta", 2.0)),
             k_theta=float(data.get("k_theta", 2.0)),
+            w_theta_fine=float(data.get("w_theta_fine", 0.0)),
+            k_theta_fine=float(data.get("k_theta_fine", 18.0)),
             w_v=float(data.get("w_v", 0.2)),
             w_omega=float(data.get("w_omega", 0.5)),
             w_u=float(data.get("w_u", 0.05)),
@@ -53,6 +58,7 @@ class RewardWeights:
             w_fov_penalty=float(data.get("w_fov_penalty", 1.0)),
             w_range_penalty=float(data.get("w_range_penalty", 0.5)),
             diverge_penalty=float(data.get("diverge_penalty", 20.0)),
+            fov_margin_shaping=bool(data.get("fov_margin_shaping", False)),
         )
 
 
@@ -106,6 +112,8 @@ class CompositeReward:
 
         r_pos = w.w_r * math.exp(-w.k_r * pos_norm)
         r_att = w.w_theta * math.exp(-w.k_theta * theta_err)
+        if w.w_theta_fine > 0.0:
+            r_att += w.w_theta_fine * math.exp(-w.k_theta_fine * theta_err)
         r_vel = -w.w_v * vel_norm
         r_omega = -w.w_omega * omega_norm
 
@@ -128,7 +136,11 @@ class CompositeReward:
             in_range = True if range_m is None else self._obs_cfg.is_in_range(range_m)
 
             if in_fov and in_range:
-                r_fov += w.w_fov_bonus
+                if w.fov_margin_shaping:
+                    margin = max(0.0, 1.0 - theta_err / max(fov_rad, 1e-6))
+                    r_fov += w.w_fov_bonus * (0.5 + 0.5 * margin)
+                else:
+                    r_fov += w.w_fov_bonus
             else:
                 if not in_fov:
                     excess_rad = theta_err - fov_rad

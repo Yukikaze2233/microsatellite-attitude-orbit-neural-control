@@ -12,9 +12,11 @@ from microsat_ipac.controllers.base import BaseController
 from microsat_ipac.core.config import MicroSatConfig
 from microsat_ipac.core.models import ControlCommand, ReferencePose, State6DOF, TrackingError
 from microsat_ipac.core.normalizer import (
-    SlidingWindowAccelEstimator,
+    AccelEstimator,
     StateNormalizer,
+    build_accel_estimator,
     compose_command,
+    effective_alpha,
 )
 from microsat_ipac.core.protocols import Controller, SafetyFilter
 from microsat_ipac.core.registry import build_controller, register_controller
@@ -82,7 +84,17 @@ class PolicyController(BaseController):
 
         self._alpha: Vec6 = np.asarray(self._meta.alpha_vec6, dtype=np.float64)
         self._normalizer = StateNormalizer(self._meta.to_normalizer_config())
-        self._estimator = SlidingWindowAccelEstimator(sat_cfg)
+        self._estimator: AccelEstimator = build_accel_estimator(
+            self._meta.estimator_type,
+            sat_cfg,
+            q_accel=self._meta.estimator_q_accel,
+            r_pos=self._meta.estimator_r_pos,
+            r_vel=self._meta.estimator_r_vel,
+            tau_s=self._meta.estimator_tau_s,
+        )
+        self._action_repeat: int = max(1, int(self._meta.action_repeat))
+        self._step_idx: int = 0
+        self._cached_delta_u: Vec6 = np.zeros(6, dtype=np.float64)
         self._last_cmd: ControlCommand | None = None
 
     @property
@@ -94,6 +106,8 @@ class PolicyController(BaseController):
         if self._base_ctrl is not None:
             self._base_ctrl.reset()
         self._estimator.reset()
+        self._step_idx = 0
+        self._cached_delta_u = np.zeros(6, dtype=np.float64)
         self._last_cmd = None
 
     def _compute_raw(
@@ -109,9 +123,13 @@ class PolicyController(BaseController):
         else:
             obs = self._normalizer.transform_error(err)
 
-        obs_t = obs_to_tensor(obs, self._device).unsqueeze(0)
-        with torch.no_grad():
-            delta_u = self._actor.act_deterministic(obs_t).squeeze(0).cpu().numpy()
+        # 严格对齐训练期双速率 ZOH 保持节拍（action_repeat=5 时外环 1 Hz 刷新，内环 PD 仍 5 Hz）
+        if self._step_idx % self._action_repeat == 0:
+            obs_t = obs_to_tensor(obs, self._device).unsqueeze(0)
+            with torch.no_grad():
+                delta_arr = self._actor.act_deterministic(obs_t).squeeze(0).cpu().numpy()
+            self._cached_delta_u = np.asarray(delta_arr, dtype=np.float64)
+        self._step_idx += 1
 
         if self._meta.residual_mode:
             assert self._base_ctrl is not None
@@ -119,9 +137,15 @@ class PolicyController(BaseController):
         else:
             u_base = np.zeros(6, dtype=np.float64)
 
+        alpha_cur = effective_alpha(
+            self._alpha,
+            err.pointing_err_rad,
+            att_alpha_min_nm=self._meta.att_alpha_min_nm,
+            att_alpha_gate_deg=self._meta.att_alpha_gate_deg,
+        )
         q_frame = state.q_ob if self._meta.force_frame == "lvlh" else None
         return compose_command(
-            u_base, delta_u, self._alpha, self._sat_cfg.actuators, q_ob=q_frame
+            u_base, self._cached_delta_u, alpha_cur, self._sat_cfg.actuators, q_ob=q_frame
         )
 
     def compute(self, state: State6DOF, ref: ReferencePose, t: float) -> ControlCommand:

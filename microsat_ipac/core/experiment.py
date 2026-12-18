@@ -183,30 +183,41 @@ def upsert_registry_record(
     *,
     ledger_md: str | Path | None = None,
 ) -> list[dict[str, Any]]:
-    """按 ``run_id`` 幂等写入或更新 JSONL 台账，并同步刷新 ``docs/EXPERIMENTS.md``。"""
+    """按 ``run_id`` 幂等写入或更新 JSONL 台账（带文件锁，并发多种子安全），并刷新总表。"""
     path = Path(registry_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    records = load_registry(path)
-    run_id = str(record["run_id"])
-    new_rec = dict(record)
+    lock_path = path.with_suffix(".lock")
+    lock_fh = lock_path.open("a+", encoding="utf-8")
+    try:
+        try:
+            import fcntl
 
-    replaced = False
-    for idx, existing in enumerate(records):
-        if str(existing.get("run_id")) == run_id:
-            records[idx] = new_rec
-            replaced = True
-            break
-    if not replaced:
-        records.append(new_rec)
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        except ImportError:
+            pass
+        records = load_registry(path)
+        run_id = str(record["run_id"])
+        new_rec = dict(record)
 
-    lines = [json.dumps(r, ensure_ascii=False, default=_json_default) for r in records]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        replaced = False
+        for idx, existing in enumerate(records):
+            if str(existing.get("run_id")) == run_id:
+                records[idx] = new_rec
+                replaced = True
+                break
+        if not replaced:
+            records.append(new_rec)
 
-    if ledger_md is not None:
-        md_path = Path(ledger_md)
-        md_path.parent.mkdir(parents=True, exist_ok=True)
-        md_path.write_text(render_experiments_markdown(records), encoding="utf-8")
-    return records
+        lines = [json.dumps(r, ensure_ascii=False, default=_json_default) for r in records]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        if ledger_md is not None:
+            md_path = Path(ledger_md)
+            md_path.parent.mkdir(parents=True, exist_ok=True)
+            md_path.write_text(render_experiments_markdown(records), encoding="utf-8")
+        return records
+    finally:
+        lock_fh.close()
 
 
 def _fmt_opt(val: Any, fmt: str = ".2f", suffix: str = "") -> str:

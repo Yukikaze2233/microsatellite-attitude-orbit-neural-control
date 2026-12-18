@@ -16,7 +16,11 @@ from microsat_ipac.core.protocols import Controller, Plant, SafetyFilter
 from microsat_ipac.core.registry import build_controller
 from microsat_ipac.dynamics.eci_dual import DualEciPlant
 from microsat_ipac.dynamics.plant import MicroSatPlant
-from microsat_ipac.envs.curriculum import CurriculumScheduler
+from microsat_ipac.envs.curriculum import (
+    CurriculumScheduler,
+    default_v2_curriculum,
+    default_v3_curriculum,
+)
 from microsat_ipac.envs.microsat_env import MicroSatEnv
 from microsat_ipac.envs.randomizer import DomainRandomizer
 from microsat_ipac.envs.rewards import CompositeReward, RewardWeights
@@ -99,13 +103,22 @@ def make_env_from_config(
         if enable_randomizer is None
         else bool(enable_randomizer)
     )
-    curriculum = CurriculumScheduler(initial_stage=initial_stage) if use_curr else None
+    curr_profile = str(train_sec.get("curriculum_profile", "v2")).strip().lower()
+    stages = (
+        default_v3_curriculum() if curr_profile in {"v3", "v3_eci"} else default_v2_curriculum()
+    )
+    curriculum = (
+        CurriculumScheduler(stages=stages, initial_stage=initial_stage) if use_curr else None
+    )
     randomizer = DomainRandomizer(sat_cfg) if (use_dr and use_curr) else None
 
     max_steps = max(1, round(phys.simulation.duration_s / phys.simulation.dt_control))
     resolved_repeat = (
         int(train_sec.get("action_repeat", 1)) if action_repeat is None else int(action_repeat)
     )
+    fault_start_raw = train_sec.get("actuator_fault_start_s_range", (0.0, 0.0))
+    fault_start_range = (float(fault_start_raw[0]), float(fault_start_raw[1]))
+    att_min_raw = algo_sec.get("att_alpha_min_nm")
     return MicroSatEnv(
         nominal_cfg=sat_cfg,
         plant=plant,
@@ -123,11 +136,22 @@ def make_env_from_config(
         randomizer=randomizer,
         auto_promote_curriculum=auto_promote_curriculum,
         safety_filter=safety_filter,
+        estimator_type=str(algo_sec.get("estimator_type", "ema_diff")),
+        estimator_alpha_ema=float(algo_sec.get("estimator_alpha_ema", 0.35)),
+        estimator_q_accel=float(algo_sec.get("estimator_q_accel", 1.5e-5)),
+        estimator_r_pos=float(algo_sec.get("estimator_r_pos", 2.5e-3)),
+        estimator_r_vel=float(algo_sec.get("estimator_r_vel", 2.5e-5)),
+        estimator_tau_s=float(algo_sec.get("estimator_tau_s", 20.0)),
+        att_alpha_min_nm=float(att_min_raw) if att_min_raw is not None else None,
+        att_alpha_gate_deg=float(algo_sec.get("att_alpha_gate_deg", 10.0)),
+        nominal_anchor_prob=float(train_sec.get("nominal_anchor_prob", 0.0)),
         obs_noise_enabled=bool(train_sec.get("obs_noise_enabled", False)),
+        obs_noise_zero_prob=float(train_sec.get("obs_noise_zero_prob", 0.0)),
         obs_noise_pos_std_m=float(train_sec.get("obs_noise_pos_std_m", 0.05)),
         obs_noise_vel_std_mps=float(train_sec.get("obs_noise_vel_std_mps", 0.005)),
         obs_noise_att_std_deg=float(train_sec.get("obs_noise_att_std_deg", 0.05)),
         obs_noise_omega_std_rad_s=float(train_sec.get("obs_noise_omega_std_rad_s", 0.0005)),
         actuator_fault_prob=float(train_sec.get("actuator_fault_prob", 0.0)),
         actuator_fault_scale_min=float(train_sec.get("actuator_fault_scale_min", 0.75)),
+        actuator_fault_start_s_range=fault_start_range,
     )

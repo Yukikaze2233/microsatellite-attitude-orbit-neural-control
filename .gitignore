@@ -39,3 +39,4 @@ checkpoints/release/*
 !experiments/**/*.log
 experiments/**/*.png
 experiments/**/*.pdf
+experiments/*.lock

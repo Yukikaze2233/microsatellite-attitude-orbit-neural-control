@@ -11,6 +11,7 @@ __all__ = [
     "CurriculumScheduler",
     "CurriculumStage",
     "default_v2_curriculum",
+    "default_v3_curriculum",
 ]
 
 
@@ -104,6 +105,50 @@ def default_v2_curriculum() -> tuple[CurriculumStage, ...]:
             min_episodes=1,
         ),
     )
+
+
+def default_v3_curriculum() -> tuple[CurriculumStage, ...]:
+    """返回四阶段递进课程表（Stage 0–2 继承 v2 + Stage 3 强规避/复合极限压力域）。"""
+    base = default_v2_curriculum()
+    stage2_promotable = CurriculumStage(
+        stage_id=2,
+        name="stage2_full_constraints_reactive_evasion",
+        pos_err_max_m=25.0,
+        vel_err_max_mps=0.25,
+        att_err_max_deg=110.0,
+        omega_err_max_rad_s=0.06,
+        enable_saturation=True,
+        fov_shaping_scale=1.0,
+        enable_disturbances=True,
+        mass_perturbation_ratio=0.15,
+        inertia_perturbation_ratio=0.15,
+        evasion_mode="reactive_mixed",
+        evasion_accel_max_mps2=0.018,
+        promote_pos_rmse_m=10.5,
+        promote_pointing_rmse_deg=5.8,
+        promote_fov_retention=0.970,
+        min_episodes=20,
+    )
+    stage3_compound = CurriculumStage(
+        stage_id=3,
+        name="stage3_eci_extreme_compound_stress",
+        pos_err_max_m=28.0,
+        vel_err_max_mps=0.28,
+        att_err_max_deg=110.0,
+        omega_err_max_rad_s=0.06,
+        enable_saturation=True,
+        fov_shaping_scale=1.0,
+        enable_disturbances=True,
+        mass_perturbation_ratio=0.15,
+        inertia_perturbation_ratio=0.15,
+        evasion_mode="reactive_mixed",
+        evasion_accel_max_mps2=0.021,
+        promote_pos_rmse_m=0.0,
+        promote_pointing_rmse_deg=0.0,
+        promote_fov_retention=1.0,
+        min_episodes=1,
+    )
+    return (base[0], base[1], stage2_promotable, stage3_compound)
 
 
 class CurriculumScheduler:

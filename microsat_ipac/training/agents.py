@@ -15,6 +15,7 @@ from torch.nn import functional as F
 
 from microsat_ipac.core.types import Act6
 from microsat_ipac.training.networks import (
+    DecoupledSquashedGaussianActor,
     DeterministicActor,
     SquashedGaussianActor,
     TwinQCritic,
@@ -84,6 +85,8 @@ class AgentConfig:
     obs_dim: int = 18
     act_dim: int = 6
     hidden_dims: tuple[int, ...] = (256, 256)
+    critic_hidden_dims: tuple[int, ...] | None = None
+    actor_arch: str = "coupled"
     activation: str = "relu"
     actor_layer_norm: bool = False
     critic_layer_norm: bool = True
@@ -96,8 +99,14 @@ class AgentConfig:
     alpha_lr: float = 3.0e-4
     auto_entropy_tuning: bool = True
     init_alpha: float = 0.2
+    alpha_max: float = 0.0
     grad_clip_norm: float = 10.0
     eq_anchor_weight: float = 0.0
+    att_manifold_anchor_weight: float = 0.0
+    # CAPS 时间/空间动作平滑正则化（Mysore et al., ICRA 2021）
+    caps_lambda_t: float = 0.0
+    caps_lambda_s: float = 0.0
+    caps_noise_std: float = 0.03
     # TD3 专属参数
     policy_delay: int = 2
     target_policy_noise: float = 0.2
@@ -107,20 +116,35 @@ class AgentConfig:
     def __post_init__(self) -> None:
         if self.obs_dim < 1 or self.act_dim < 1 or not self.hidden_dims:
             raise ValueError("obs_dim / act_dim 必须 >= 1 且 hidden_dims 不能为空。")
+        if self.actor_arch.strip().lower() not in {"coupled", "decoupled"}:
+            raise ValueError(f"不支持的 actor_arch '{self.actor_arch}'，可选 coupled / decoupled。")
         if not (0.0 < self.gamma <= 1.0) or not (0.0 < self.tau <= 1.0):
             raise ValueError("gamma 与 tau 必须位于 (0, 1]。")
-        if self.policy_delay < 1 or self.grad_clip_norm <= 0.0 or self.eq_anchor_weight < 0.0:
-            raise ValueError("policy_delay >= 1、grad_clip_norm > 0 且 eq_anchor_weight >= 0。")
+        if (
+            self.policy_delay < 1
+            or self.grad_clip_norm <= 0.0
+            or self.eq_anchor_weight < 0.0
+            or self.att_manifold_anchor_weight < 0.0
+            or self.caps_lambda_t < 0.0
+            or self.caps_lambda_s < 0.0
+            or self.caps_noise_std < 0.0
+            or self.alpha_max < 0.0
+        ):
+            raise ValueError("正则权重、裁剪范数与噪声幅值参数必须合法非负。")
 
     @classmethod
     def from_algo_section(cls, algo_sec: dict[str, Any]) -> AgentConfig:
         net = algo_sec.get("network", {})
         trn = algo_sec.get("train", {})
         h_raw: Sequence[int] = net.get("hidden_dims", (256, 256))
+        ch_raw = net.get("critic_hidden_dims")
+        critic_h = tuple(int(v) for v in ch_raw) if ch_raw is not None else None
         return cls(
             obs_dim=int(net.get("obs_dim", 18)),
             act_dim=int(net.get("act_dim", 6)),
             hidden_dims=tuple(int(v) for v in h_raw),
+            critic_hidden_dims=critic_h,
+            actor_arch=str(net.get("actor_arch", "coupled")).strip().lower(),
             activation=str(net.get("activation", "relu")),
             actor_layer_norm=bool(net.get("actor_layer_norm", False)),
             critic_layer_norm=bool(net.get("critic_layer_norm", True)),
@@ -133,8 +157,13 @@ class AgentConfig:
             alpha_lr=float(trn.get("alpha_lr", 3.0e-4)),
             auto_entropy_tuning=bool(trn.get("auto_entropy_tuning", True)),
             init_alpha=float(trn.get("init_alpha", 0.2)),
+            alpha_max=float(trn.get("alpha_max", 0.0)),
             grad_clip_norm=float(trn.get("grad_clip_norm", 10.0)),
             eq_anchor_weight=float(trn.get("eq_anchor_weight", 0.0)),
+            att_manifold_anchor_weight=float(trn.get("att_manifold_anchor_weight", 0.0)),
+            caps_lambda_t=float(trn.get("caps_lambda_t", 0.0)),
+            caps_lambda_s=float(trn.get("caps_lambda_s", 0.0)),
+            caps_noise_std=float(trn.get("caps_noise_std", 0.03)),
             policy_delay=int(trn.get("policy_delay", 2)),
             target_policy_noise=float(trn.get("target_policy_noise", 0.2)),
             target_noise_clip=float(trn.get("target_noise_clip", 0.5)),
@@ -143,24 +172,40 @@ class AgentConfig:
 
 
 class SACAgent:
-    """最大熵柔性演员-评论家（SAC）主训练算法实现（支持自动熵温度调节）。"""
+    """最大熵柔性演员-评论家（SAC）主训练算法实现（支持解耦 Actor、CAPS 平滑与零流形锚定）。"""
 
     def __init__(self, cfg: AgentConfig, *, device: torch.device | str = "cpu") -> None:
         self.cfg = cfg
         self.device = torch.device(device)
-        self.actor = SquashedGaussianActor(
-            obs_dim=cfg.obs_dim,
-            act_dim=cfg.act_dim,
-            hidden_dims=cfg.hidden_dims,
-            activation=cfg.activation,
-            use_layer_norm=cfg.actor_layer_norm,
-            zero_init_output=cfg.zero_init_output,
-            init_log_std_bias=cfg.init_log_std_bias,
-        ).to(self.device)
+        actor_arch = cfg.actor_arch.strip().lower()
+        self.actor: SquashedGaussianActor | DecoupledSquashedGaussianActor
+        if actor_arch == "decoupled":
+            self.actor = DecoupledSquashedGaussianActor(
+                obs_dim=cfg.obs_dim,
+                act_dim=cfg.act_dim,
+                hidden_dims=cfg.hidden_dims,
+                activation=cfg.activation,
+                use_layer_norm=cfg.actor_layer_norm,
+                zero_init_output=cfg.zero_init_output,
+                init_log_std_bias=cfg.init_log_std_bias,
+            ).to(self.device)
+        else:
+            self.actor = SquashedGaussianActor(
+                obs_dim=cfg.obs_dim,
+                act_dim=cfg.act_dim,
+                hidden_dims=cfg.hidden_dims,
+                activation=cfg.activation,
+                use_layer_norm=cfg.actor_layer_norm,
+                zero_init_output=cfg.zero_init_output,
+                init_log_std_bias=cfg.init_log_std_bias,
+            ).to(self.device)
+        critic_dims = (
+            cfg.critic_hidden_dims if cfg.critic_hidden_dims is not None else cfg.hidden_dims
+        )
         self.critic = TwinQCritic(
             obs_dim=cfg.obs_dim,
             act_dim=cfg.act_dim,
-            hidden_dims=cfg.hidden_dims,
+            hidden_dims=critic_dims,
             activation=cfg.activation,
             use_layer_norm=cfg.critic_layer_norm,
         ).to(self.device)
@@ -233,6 +278,7 @@ class SACAgent:
         # 2. 更新 Actor 与自动熵温度（Critic 预热期可冻结 Actor，保护 Zero-Init 基线）
         actor_loss_val = 0.0
         alpha_loss_val = 0.0
+        caps_loss_val = 0.0
         if update_actor:
             self.critic.requires_grad_(False)
             try:
@@ -242,6 +288,34 @@ class SACAgent:
                 if self.cfg.eq_anchor_weight > 0.0:
                     eq_mean, _ = self.actor.forward(self._eq_obs)
                     actor_loss = actor_loss + self.cfg.eq_anchor_weight * eq_mean.pow(2).mean()
+                if self.cfg.att_manifold_anchor_weight > 0.0 and self.cfg.obs_dim >= 15:
+                    # 合成“任意平动误差 + 零姿态误差”流形样本，锚定姿态残差零偏置
+                    synth = torch.zeros(
+                        (32, self.cfg.obs_dim), dtype=torch.float32, device=self.device
+                    )
+                    synth[:, 0:3].uniform_(-4.0, 4.0)
+                    synth[:, 3:6].uniform_(-2.0, 2.0)
+                    synth[:, 12] = 1.0
+                    if self.cfg.obs_dim >= 18:
+                        synth[:, 15:18].uniform_(-1.0, 1.0)
+                    synth_mean, _ = self.actor.forward(synth)
+                    actor_loss = (
+                        actor_loss
+                        + self.cfg.att_manifold_anchor_weight * synth_mean[:, 3:6].pow(2).mean()
+                    )
+                if self.cfg.caps_lambda_t > 0.0 or self.cfg.caps_lambda_s > 0.0:
+                    mu_cur, _ = self.actor.forward(batch.obs)
+                    act_cur = torch.tanh(mu_cur)
+                    caps_reg = torch.zeros((), dtype=torch.float32, device=self.device)
+                    if self.cfg.caps_lambda_t > 0.0:
+                        act_next = self.actor.act_deterministic(batch.next_obs)
+                        caps_reg = caps_reg + self.cfg.caps_lambda_t * F.mse_loss(act_cur, act_next)
+                    if self.cfg.caps_lambda_s > 0.0 and self.cfg.caps_noise_std > 0.0:
+                        obs_pert = batch.obs + torch.randn_like(batch.obs) * self.cfg.caps_noise_std
+                        act_pert = self.actor.act_deterministic(obs_pert)
+                        caps_reg = caps_reg + self.cfg.caps_lambda_s * F.mse_loss(act_cur, act_pert)
+                    actor_loss = actor_loss + caps_reg
+                    caps_loss_val = float(caps_reg.item())
                 _optimizer_step(
                     actor_loss,
                     self.actor_opt,
@@ -255,12 +329,17 @@ class SACAgent:
             if self.alpha_opt is not None:
                 alpha_loss = -(self.log_alpha * (log_prob.detach() + self._target_entropy)).mean()
                 _optimizer_step(alpha_loss, self.alpha_opt)
+                if self.cfg.alpha_max > 0.0:
+                    max_log_alpha = float(np.log(self.cfg.alpha_max))
+                    with torch.no_grad():
+                        self.log_alpha.clamp_(max=max_log_alpha)
                 alpha_loss_val = float(alpha_loss.item())
 
         polyak_update(self.critic, self.critic_target, self.cfg.tau)
         return {
             "critic_loss": float(critic_loss.item()),
             "actor_loss": actor_loss_val,
+            "caps_loss": caps_loss_val,
             "alpha_loss": alpha_loss_val,
             "alpha": self.alpha,
             "q_mean": float(q1.mean().item()),
@@ -268,6 +347,10 @@ class SACAgent:
 
     def actor_state_dict(self) -> dict[str, Any]:
         return {k: v.detach().cpu() for k, v in self.actor.state_dict().items()}
+
+    def set_actor_lr(self, lr: float) -> None:
+        for pg in self.actor_opt.param_groups:
+            pg["lr"] = float(lr)
 
     def state_dict(self) -> dict[str, Any]:
         return {
@@ -399,6 +482,10 @@ class TD3Agent:
 
     def actor_state_dict(self) -> dict[str, Any]:
         return {k: v.detach().cpu() for k, v in self.actor.state_dict().items()}
+
+    def set_actor_lr(self, lr: float) -> None:
+        for pg in self.actor_opt.param_groups:
+            pg["lr"] = float(lr)
 
     def state_dict(self) -> dict[str, Any]:
         return {

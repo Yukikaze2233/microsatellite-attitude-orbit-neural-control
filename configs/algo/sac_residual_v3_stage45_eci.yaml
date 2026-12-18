@@ -1,0 +1,55 @@
+# v3 P0 正式进阶方案（Phase B：Dual-ECI Stage 3-5 抗噪/中途故障/强规避域随机化迁移与精炼）
+_base_: ./sac_residual_v3.yaml
+
+scenario:
+  orbit_model: dual_eci
+
+algo:
+  name: sac_residual_v3_stage45_eci
+  reward:
+    w_u: 0.06
+    w_du: 0.08
+  train:
+    action_repeat: 5
+    deploy_action_repeat: 5
+    curriculum_profile: v3_eci
+    total_steps: 90000
+    gamma: 0.98
+    tau: 0.01
+    actor_lr: 1.0e-4
+    actor_lr_end: 2.0e-5
+    critic_lr: 4.0e-4
+    alpha_lr: 8.0e-5
+    init_alpha: 0.01
+    alpha_max: 0.015
+    eq_anchor_weight: 2.5
+    att_manifold_anchor_weight: 2.0
+    # 强化 CAPS 抗噪时间/空间平滑，彻底根治 S6 噪测力矩抖振
+    caps_lambda_t: 1.0
+    caps_lambda_s: 0.4
+    caps_noise_std: 0.035
+    warmup_steps: 0
+    # 迁移续训回放池热继承预采 1000 步 + Critic 校准 500 步，防止新域梯度冲击旧权重
+    resume_warmup_steps: 1000
+    actor_warmup_steps: 500
+    stage_critic_warmup_steps: 300
+    warmup_residual_std: 0.12
+    reward_baseline: 4.8
+    reward_scale: 1.0
+    eval_interval_steps: 2500
+    pareto_eval: true
+    # 防遗忘标称静默锚定混合比例（22% 回合守护 S1 稳态精度）
+    nominal_anchor_prob: 0.22
+    # 双峰强传感量测噪声分布（30% 零噪精密 + 70% [0.3, 1.3]x 强噪测覆盖 S6 尾部）
+    obs_noise_enabled: true
+    obs_noise_zero_prob: 0.30
+    obs_noise_pos_std_m: 0.07
+    obs_noise_vel_std_mps: 0.007
+    obs_noise_att_std_deg: 0.07
+    obs_noise_omega_std_rad_s: 0.0007
+    # 中途突发推力效能衰减故障（35% 概率在 [15, 100] s 突降 0.68-1.0x，覆盖 S8）
+    actuator_fault_prob: 0.35
+    actuator_fault_scale_min: 0.68
+    actuator_fault_start_s_range: [15.0, 100.0]
+    curriculum_enabled: true
+    domain_randomization_enabled: true

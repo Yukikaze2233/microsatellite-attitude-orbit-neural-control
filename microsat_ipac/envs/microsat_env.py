@@ -19,14 +19,18 @@ from microsat_ipac.core.models import (
     compute_tracking_error,
 )
 from microsat_ipac.core.normalizer import (
-    SlidingWindowAccelEstimator,
+    AccelEstimator,
     StateNormalizer,
+    build_accel_estimator,
     compose_command,
+    effective_alpha,
 )
 from microsat_ipac.core.protocols import Controller, GuidanceLaw, Plant, SafetyFilter
 from microsat_ipac.core.quaternion import axis_angle_to_quat, quat_mul
 from microsat_ipac.core.types import Vec6
+from microsat_ipac.dynamics.disturbances import ZeroDisturbance
 from microsat_ipac.dynamics.eci_dual import DualEciPlant
+from microsat_ipac.dynamics.evasion import NullEvasion
 from microsat_ipac.envs.curriculum import CurriculumScheduler, CurriculumStage
 from microsat_ipac.envs.randomizer import DomainRandomizer, EpisodeSample
 from microsat_ipac.envs.rewards import CompositeReward
@@ -57,14 +61,24 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         randomizer: DomainRandomizer | None = None,
         auto_promote_curriculum: bool = False,
         safety_filter: SafetyFilter | None = None,
+        estimator_type: str = "ema_diff",
         estimator_alpha_ema: float = 0.35,
+        estimator_q_accel: float = 1.5e-5,
+        estimator_r_pos: float = 2.5e-3,
+        estimator_r_vel: float = 2.5e-5,
+        estimator_tau_s: float = 20.0,
+        att_alpha_min_nm: float | None = None,
+        att_alpha_gate_deg: float = 10.0,
+        nominal_anchor_prob: float = 0.0,
         obs_noise_enabled: bool = False,
+        obs_noise_zero_prob: float = 0.0,
         obs_noise_pos_std_m: float = 0.05,
         obs_noise_vel_std_mps: float = 0.005,
         obs_noise_att_std_deg: float = 0.05,
         obs_noise_omega_std_rad_s: float = 0.0005,
         actuator_fault_prob: float = 0.0,
         actuator_fault_scale_min: float = 0.75,
+        actuator_fault_start_s_range: tuple[float, float] = (0.0, 0.0),
     ) -> None:
         super().__init__()
         self.metadata = {"render_modes": []}
@@ -112,8 +126,22 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         self._randomizer = randomizer
         self._auto_promote = bool(auto_promote_curriculum)
         self._safety_filter = safety_filter
-        self._estimator = SlidingWindowAccelEstimator(nominal_cfg, alpha_ema=estimator_alpha_ema)
+        self._estimator: AccelEstimator = build_accel_estimator(
+            estimator_type,
+            nominal_cfg,
+            alpha_ema=estimator_alpha_ema,
+            q_accel=estimator_q_accel,
+            r_pos=estimator_r_pos,
+            r_vel=estimator_r_vel,
+            tau_s=estimator_tau_s,
+        )
+        self._att_alpha_min_nm: float | None = (
+            float(att_alpha_min_nm) if att_alpha_min_nm is not None else None
+        )
+        self._att_alpha_gate_deg: float = float(att_alpha_gate_deg)
+        self._nominal_anchor_prob: float = float(nominal_anchor_prob)
         self._obs_noise_enabled = bool(obs_noise_enabled)
+        self._obs_noise_zero_prob: float = float(obs_noise_zero_prob)
         self._obs_noise_max = (
             float(obs_noise_pos_std_m),
             float(obs_noise_vel_std_mps),
@@ -122,8 +150,14 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         )
         self._act_fault_prob = float(actuator_fault_prob)
         self._act_fault_min = float(actuator_fault_scale_min)
+        self._act_fault_start_range = (
+            float(actuator_fault_start_s_range[0]),
+            float(actuator_fault_start_s_range[1]),
+        )
         self._ep_noise_scale: float = 0.0
         self._ep_force_scale = np.ones(3, dtype=np.float64)
+        self._ep_fault_start_s: float = 0.0
+        self._ep_is_nominal_anchor: bool = False
 
         clip_val = float(self._normalizer.cfg.obs_clip)
         self.observation_space = spaces.Box(
@@ -144,6 +178,9 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         self._ep_pt_sq_sum: float = 0.0
         self._ep_obs_hits: int = 0
         self._ep_delta_v: float = 0.0
+        self._ep_torque_energy: float = 0.0
+        self._ep_pos_errs: list[float] = []
+        self._ep_pt_errs: list[float] = []
 
     @property
     def curriculum(self) -> CurriculumScheduler | None:
@@ -221,10 +258,40 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
             self._curriculum.current_stage if self._curriculum is not None else None
         )
 
+        force_anchor = bool(opts.get("force_nominal_anchor", False))
+        self._ep_is_nominal_anchor = force_anchor or (
+            self._nominal_anchor_prob > 0.0
+            and self._active_stage is not None
+            and self._active_stage.stage_id >= 1
+            and float(self._rng.random()) < self._nominal_anchor_prob
+        )
+
         if "initial_state" in opts and isinstance(opts["initial_state"], State6DOF):
             init_state = opts["initial_state"]
             if isinstance(self._plant, DualEciPlant):
                 self._plant.reset_orbit(init_state, t0=0.0)
+        elif self._ep_is_nominal_anchor:
+            # 标称静默锚定回合（零噪、零故障、零规避、小初偏），防止高难度迁移遗忘 S1 稳态精度
+            nom_st = self._guidance.nominal_initial_state()
+            dr = self._rng.uniform(-2.5, 2.5, size=3)
+            dv = self._rng.uniform(-0.02, 0.02, size=3)
+            axis = self._rng.normal(size=3)
+            axis = axis / max(float(np.linalg.norm(axis)), 1e-9)
+            q_pert = axis_angle_to_quat(axis, math.radians(float(self._rng.uniform(0.0, 8.0))))
+            dw = self._rng.uniform(-0.008, 0.008, size=3)
+            init_state = State6DOF(
+                r_o=nom_st.r_o + dr,
+                v_o=nom_st.v_o + dv,
+                q_ob=quat_mul(nom_st.q_ob, q_pert),
+                omega_b=nom_st.omega_b + dw,
+            )
+            anchor_sample = EpisodeSample(
+                sat_cfg=self._nominal_cfg,
+                initial_state=init_state,
+                disturbance=ZeroDisturbance(),
+                evasion=NullEvasion(),
+            )
+            self._apply_episode_sample(anchor_sample)
         elif self._randomizer is not None and self._active_stage is not None:
             is_eci = isinstance(self._plant, DualEciPlant)
             sample = self._randomizer.sample(
@@ -247,14 +314,35 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
         self._ep_pt_sq_sum = 0.0
         self._ep_obs_hits = 0
         self._ep_delta_v = 0.0
-        # 每回合按 [0, 1] 随机化量测噪声幅值与推力效能故障，兼顾无噪精密与带噪容错
-        self._ep_noise_scale = (
-            float(self._rng.uniform(0.0, 1.0)) if self._obs_noise_enabled else 0.0
-        )
-        if self._act_fault_prob > 0.0 and float(self._rng.random()) < self._act_fault_prob:
-            self._ep_force_scale = self._rng.uniform(self._act_fault_min, 1.0, size=3)
-        else:
+        self._ep_torque_energy = 0.0
+        self._ep_pos_errs.clear()
+        self._ep_pt_errs.clear()
+        # 标称锚定回合强制零噪零故障；其余回合支持双峰噪声与中途突发推力衰减故障
+        if self._ep_is_nominal_anchor:
+            self._ep_noise_scale = 0.0
             self._ep_force_scale = np.ones(3, dtype=np.float64)
+            self._ep_fault_start_s = 0.0
+        else:
+            if "force_noise_scale" in opts:
+                self._ep_noise_scale = float(opts["force_noise_scale"])
+            elif not self._obs_noise_enabled:
+                self._ep_noise_scale = 0.0
+            elif self._obs_noise_zero_prob > 0.0:
+                self._ep_noise_scale = (
+                    0.0
+                    if float(self._rng.random()) < self._obs_noise_zero_prob
+                    else float(self._rng.uniform(0.3, 1.3))
+                )
+            else:
+                self._ep_noise_scale = float(self._rng.uniform(0.0, 1.0))
+
+            if self._act_fault_prob > 0.0 and float(self._rng.random()) < self._act_fault_prob:
+                self._ep_force_scale = self._rng.uniform(self._act_fault_min, 1.0, size=3)
+                lo, hi = self._act_fault_start_range
+                self._ep_fault_start_s = float(self._rng.uniform(lo, hi)) if hi > lo else lo
+            else:
+                self._ep_force_scale = np.ones(3, dtype=np.float64)
+                self._ep_fault_start_s = 0.0
 
         meas0 = self._measure_state(self._state)
         self._estimator.update(0.0, meas0, applied_cmd=None)
@@ -314,14 +402,32 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
                 case False:
                     u_base = np.zeros(6, dtype=np.float64)
 
+            if self._att_alpha_min_nm is not None:
+                err_meas_cur = compute_tracking_error(
+                    meas_cur, self._ref, boresight_b=self._nominal_cfg.boresight_b
+                )
+                alpha_cur = effective_alpha(
+                    self._alpha,
+                    err_meas_cur.pointing_err_rad,
+                    att_alpha_min_nm=self._att_alpha_min_nm,
+                    att_alpha_gate_deg=self._att_alpha_gate_deg,
+                )
+            else:
+                alpha_cur = self._alpha
+
             cmd = compose_command(
-                u_base, act_arr, self._alpha, active_limits, q_ob=meas_cur.q_ob
+                u_base, act_arr, alpha_cur, active_limits, q_ob=meas_cur.q_ob
             )
             if self._safety_filter is not None:
                 cmd = self._safety_filter.filter(meas_cur, self._ref, cmd, t_cur).clip(
                     active_limits
                 )
 
+            fault_active = (
+                self._act_fault_prob > 0.0
+                and not self._ep_is_nominal_anchor
+                and t_cur >= self._ep_fault_start_s
+            )
             cmd_phys = (
                 ControlCommand(
                     force_b=cmd.force_b * self._ep_force_scale,
@@ -329,7 +435,7 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
                     force_saturated=cmd.force_saturated,
                     torque_saturated=cmd.torque_saturated,
                 ).clip(active_limits)
-                if self._act_fault_prob > 0.0
+                if fault_active
                 else cmd
             )
             next_state, _ = self._plant.step_control(self._state, cmd_phys, t_cur)
@@ -368,11 +474,14 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
 
             self._ep_pos_sq_sum += pos_err_m * pos_err_m
             self._ep_pt_sq_sum += pt_err_deg * pt_err_deg
+            self._ep_pos_errs.append(pos_err_m)
+            self._ep_pt_errs.append(pt_err_deg)
             if is_observed:
                 self._ep_obs_hits += 1
             self._ep_delta_v += (
                 float(np.linalg.norm(cmd_phys.force_b)) / self._plant.config.mass_kg * dt_ctrl
             )
+            self._ep_torque_energy += float(np.dot(cmd_phys.torque_b, cmd_phys.torque_b)) * dt_ctrl
 
             diverged = (not math.isfinite(pos_err_m)) or pos_err_m > self._max_pos_err_m
             terminated = bool(diverged)
@@ -407,11 +516,25 @@ class MicroSatEnv(gym.Env[NDArray[Any], NDArray[Any]]):
             ep_pos_rmse = math.sqrt(self._ep_pos_sq_sum / n_steps)
             ep_pt_rmse = math.sqrt(self._ep_pt_sq_sum / n_steps)
             ep_fov_ret = self._ep_obs_hits / n_steps
+            tail_n = max(1, int(0.2 * len(self._ep_pos_errs)))
+            ep_pos_steady = (
+                float(np.mean(self._ep_pos_errs[-tail_n:])) if self._ep_pos_errs else 0.0
+            )
+            ep_pt_p95 = (
+                float(np.percentile(self._ep_pt_errs, 95.0)) if self._ep_pt_errs else 0.0
+            )
             info["episode_pos_rmse_m"] = ep_pos_rmse
+            info["episode_pos_steady_m"] = ep_pos_steady
             info["episode_pointing_rmse_deg"] = ep_pt_rmse
+            info["episode_pointing_p95_deg"] = ep_pt_p95
             info["episode_fov_retention"] = ep_fov_ret
             info["episode_delta_v_mps"] = self._ep_delta_v
-            if self._auto_promote and self._curriculum is not None:
+            info["episode_torque_energy"] = self._ep_torque_energy
+            if (
+                self._auto_promote
+                and self._curriculum is not None
+                and not self._ep_is_nominal_anchor
+            ):
                 promoted = self._curriculum.record_episode(
                     pos_rmse_m=ep_pos_rmse,
                     pointing_rmse_deg=ep_pt_rmse,
