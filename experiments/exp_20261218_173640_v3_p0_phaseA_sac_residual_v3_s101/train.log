@@ -1,0 +1,23 @@
+[experiment] start run_id=exp_20261218_173640_v3_p0_phaseA_sac_residual_v3_s101 output_dir=results/v3_p0_phaseA_lvlh_s101 git=af0641c
+[eval] step=2500/45000 stage=0 sps=19.1 ret=4440.8 pos=1.74m pt=0.59deg p95=0.58deg etau=5.52e-04 fov=100.0% s1ss=2.548m alpha=0.008 q=-32.1 *BEST*
+[eval] step=5000/45000 stage=0 sps=17.6 ret=4486.8 pos=1.35m pt=0.65deg p95=0.56deg etau=8.40e-04 fov=100.0% s1ss=1.334m alpha=0.014 q=-57.1 *BEST*
+[eval] step=7500/45000 stage=0 sps=17.6 ret=4186.1 pos=3.05m pt=0.62deg p95=0.47deg etau=4.68e-04 fov=100.0% s1ss=6.167m alpha=0.019 q=-76.9
+[curriculum] step=8400/45000 promoted -> stage 1 (ep_pos=1.22m, ep_pt=0.49deg, ep_fov=100.0%)
+[eval] step=10000/45000 stage=1 sps=16.1 ret=4427.1 pos=4.47m pt=0.92deg p95=0.44deg etau=8.59e-04 fov=100.0% s1ss=0.240m alpha=0.030 q=-78.0 *BEST*
+[curriculum] step=12400/45000 promoted -> stage 2 (ep_pos=5.06m, ep_pt=2.77deg, ep_fov=98.9%)
+[eval] step=12500/45000 stage=2 sps=15.3 ret=4399.0 pos=8.73m pt=2.47deg p95=0.46deg etau=1.68e-03 fov=99.2% s1ss=0.097m alpha=0.030 q=-66.2 *BEST*
+[eval] step=15000/45000 stage=2 sps=14.8 ret=4356.0 pos=8.52m pt=2.49deg p95=0.75deg etau=1.44e-03 fov=99.1% s1ss=0.173m alpha=0.030 q=-65.7
+[eval] step=17500/45000 stage=2 sps=14.3 ret=4464.6 pos=8.24m pt=2.55deg p95=0.81deg etau=1.39e-03 fov=99.1% s1ss=0.541m alpha=0.030 q=-59.0
+[eval] step=20000/45000 stage=2 sps=14.2 ret=4570.7 pos=8.01m pt=2.60deg p95=1.30deg etau=1.34e-03 fov=99.2% s1ss=0.170m alpha=0.030 q=-37.3 *BEST*
+[eval] step=22500/45000 stage=2 sps=14.0 ret=4471.9 pos=7.97m pt=2.64deg p95=1.85deg etau=1.42e-03 fov=99.1% s1ss=0.445m alpha=0.030 q=-37.3
+[eval] step=25000/45000 stage=2 sps=13.8 ret=4469.9 pos=8.31m pt=2.57deg p95=0.96deg etau=1.30e-03 fov=99.1% s1ss=0.432m alpha=0.030 q=-18.3
+[eval] step=27500/45000 stage=2 sps=13.6 ret=4528.6 pos=8.13m pt=2.55deg p95=0.92deg etau=1.27e-03 fov=99.1% s1ss=0.401m alpha=0.030 q=-19.6
+[eval] step=30000/45000 stage=2 sps=13.6 ret=4559.8 pos=8.22m pt=2.61deg p95=0.82deg etau=1.14e-03 fov=99.0% s1ss=0.331m alpha=0.030 q=-14.5
+[eval] step=32500/45000 stage=2 sps=13.5 ret=4600.7 pos=8.10m pt=2.59deg p95=0.53deg etau=1.24e-03 fov=99.0% s1ss=0.336m alpha=0.030 q=-0.5
+[eval] step=35000/45000 stage=2 sps=13.5 ret=4616.1 pos=8.14m pt=2.57deg p95=0.57deg etau=1.19e-03 fov=99.1% s1ss=0.282m alpha=0.030 q=5.9 *BEST*
+[eval] step=37500/45000 stage=2 sps=13.4 ret=4628.9 pos=8.06m pt=2.65deg p95=1.02deg etau=1.15e-03 fov=99.0% s1ss=0.295m alpha=0.030 q=8.6 *BEST*
+[eval] step=40000/45000 stage=2 sps=13.3 ret=4656.5 pos=8.03m pt=2.62deg p95=0.94deg etau=1.30e-03 fov=99.0% s1ss=0.413m alpha=0.030 q=-0.3
+[eval] step=42500/45000 stage=2 sps=13.4 ret=4644.9 pos=8.04m pt=2.59deg p95=1.01deg etau=1.23e-03 fov=99.1% s1ss=0.428m alpha=0.030 q=16.1
+[eval] step=45000/45000 stage=2 sps=13.3 ret=4673.2 pos=7.95m pt=2.60deg p95=0.77deg etau=1.27e-03 fov=99.0% s1ss=0.457m alpha=0.030 q=14.6
+Training finished: {'total_steps': 45000, 'episodes': 225, 'best_eval_stage': 2, 'best_eval_return': 4526.68775383254, 'best_actor_path': 'results/v3_p0_phaseA_lvlh_s101/best_actor.pt', 'checkpoint_path': 'results/v3_p0_phaseA_lvlh_s101/train_checkpoint.pt'}
+[experiment] finish run_id=exp_20261218_173640_v3_p0_phaseA_sac_residual_v3_s101 status=completed duration=3373.5s

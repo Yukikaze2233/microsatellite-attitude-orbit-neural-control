@@ -1,0 +1,22 @@
+[experiment] start run_id=exp_20261218_183303_v3_p0_phaseB_eci_sac_residual_v3_stage45_eci_s2026 output_dir=results/v3_p0_phaseB_eci_s2026 git=af0641c
+[curriculum] step=45600/90000 promoted -> stage 3 (ep_pos=4.52m, ep_pt=0.78deg, ep_fov=100.0%)
+[eval] step=47500/90000 stage=3 sps=12.0 ret=4357.7 pos=11.93m pt=5.93deg p95=2.63deg etau=2.46e-03 fov=97.5% s1ss=0.234m alpha=0.015 q=44.0 *BEST*
+[eval] step=50000/90000 stage=3 sps=10.8 ret=4328.1 pos=12.11m pt=6.13deg p95=2.19deg etau=2.10e-03 fov=97.2% s1ss=0.306m alpha=0.015 q=46.5
+[eval] step=52500/90000 stage=3 sps=10.7 ret=4390.9 pos=12.17m pt=5.83deg p95=1.93deg etau=2.37e-03 fov=97.6% s1ss=0.403m alpha=0.015 q=34.8
+[eval] step=55000/90000 stage=3 sps=11.0 ret=4363.5 pos=12.23m pt=5.96deg p95=1.81deg etau=2.19e-03 fov=97.6% s1ss=0.262m alpha=0.015 q=43.1 *BEST*
+[eval] step=57500/90000 stage=3 sps=10.8 ret=4384.8 pos=12.35m pt=5.95deg p95=1.60deg etau=2.32e-03 fov=97.7% s1ss=0.215m alpha=0.015 q=42.5 *BEST*
+[eval] step=60000/90000 stage=3 sps=10.6 ret=4389.7 pos=12.19m pt=6.00deg p95=1.62deg etau=2.37e-03 fov=97.5% s1ss=0.232m alpha=0.015 q=39.0
+[eval] step=62500/90000 stage=3 sps=10.6 ret=4385.1 pos=12.10m pt=5.89deg p95=1.55deg etau=2.56e-03 fov=97.6% s1ss=0.304m alpha=0.015 q=35.0
+[eval] step=65000/90000 stage=3 sps=10.7 ret=4401.1 pos=12.15m pt=5.84deg p95=1.60deg etau=2.48e-03 fov=97.6% s1ss=0.261m alpha=0.015 q=39.4
+[eval] step=67500/90000 stage=3 sps=10.9 ret=4388.0 pos=12.19m pt=5.86deg p95=1.32deg etau=2.44e-03 fov=97.6% s1ss=0.209m alpha=0.015 q=41.1 *BEST*
+[eval] step=70000/90000 stage=3 sps=10.9 ret=4390.4 pos=12.16m pt=5.84deg p95=1.48deg etau=2.43e-03 fov=97.6% s1ss=0.189m alpha=0.015 q=36.0 *BEST*
+[eval] step=72500/90000 stage=3 sps=10.9 ret=4398.4 pos=12.10m pt=5.74deg p95=1.20deg etau=2.63e-03 fov=97.7% s1ss=0.386m alpha=0.015 q=46.3
+[eval] step=75000/90000 stage=3 sps=10.9 ret=4411.4 pos=12.03m pt=5.72deg p95=1.18deg etau=2.81e-03 fov=97.7% s1ss=0.192m alpha=0.015 q=45.2 *BEST*
+[eval] step=77500/90000 stage=3 sps=10.9 ret=4398.9 pos=12.00m pt=5.65deg p95=0.85deg etau=2.98e-03 fov=97.9% s1ss=0.262m alpha=0.015 q=42.3
+[eval] step=80000/90000 stage=3 sps=10.8 ret=4396.1 pos=12.00m pt=5.65deg p95=1.09deg etau=2.88e-03 fov=97.9% s1ss=0.283m alpha=0.015 q=45.7
+[eval] step=82500/90000 stage=3 sps=10.8 ret=4406.7 pos=12.00m pt=5.66deg p95=1.29deg etau=2.94e-03 fov=97.9% s1ss=0.242m alpha=0.015 q=49.9
+[eval] step=85000/90000 stage=3 sps=10.7 ret=4409.2 pos=11.98m pt=5.65deg p95=0.94deg etau=2.89e-03 fov=97.9% s1ss=0.288m alpha=0.015 q=40.8
+[eval] step=87500/90000 stage=3 sps=10.7 ret=4402.9 pos=11.98m pt=5.65deg p95=0.98deg etau=2.88e-03 fov=97.9% s1ss=0.294m alpha=0.015 q=44.4
+[eval] step=90000/90000 stage=3 sps=10.6 ret=4401.7 pos=12.00m pt=5.62deg p95=1.02deg etau=2.78e-03 fov=97.9% s1ss=0.291m alpha=0.015 q=34.1
+Training finished: {'total_steps': 90000, 'episodes': 225, 'best_eval_stage': 3, 'best_eval_return': 4341.464522338014, 'best_actor_path': 'results/v3_p0_phaseB_eci_s2026/best_actor.pt', 'checkpoint_path': 'results/v3_p0_phaseB_eci_s2026/train_checkpoint.pt'}
+[experiment] finish run_id=exp_20261218_183303_v3_p0_phaseB_eci_sac_residual_v3_stage45_eci_s2026 status=completed duration=4243.7s

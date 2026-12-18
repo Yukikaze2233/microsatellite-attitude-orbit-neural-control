@@ -1,0 +1,164 @@
+spacecraft:
+  name: microsat_12u
+  mass_kg: 16.0
+  inertia:
+  - - 0.16
+    - 0.002
+    - -0.001
+  - - 0.002
+    - 0.2
+    - 0.0015
+  - - -0.001
+    - 0.0015
+    - 0.24
+  payload_boresight_b:
+  - 1.0
+  - 0.0
+  - 0.0
+orbit:
+  altitude_m: 500000.0
+  mu: 398600441800000.0
+  r_earth: 6378137.0
+  j2: 0.00108262668
+  inclination_deg: 97.4
+  arg_lat0_rad: 0.0
+actuators:
+  force_max_n: 0.5
+  torque_max_nm: 0.02
+guidance:
+  trajectory_type: cw_ellipse
+  semi_minor_m: 50.0
+  semi_major_m: 100.0
+  out_of_plane_m: 0.0
+  phase_rad: 0.0
+  pointing_mode: triad_los
+  auxiliary_axis_o:
+  - 0.0
+  - 0.0
+  - 1.0
+simulation:
+  integrator: rk4
+  dt_physics: 0.05
+  dt_control: 0.2
+  duration_s: 200.0
+  seed: 42
+normalizer:
+  l0_m: 10.0
+  v0_mps: 0.15
+  omega0_rad_s: 0.02
+  a0_mps2: 0.02
+  obs_clip: 10.0
+observation:
+  fov_half_angle_deg: 15.0
+  range_min_m: 20.0
+  range_max_m: 200.0
+disturbances:
+  enable_j2: false
+  enable_gravity_gradient: false
+  enable_periodic_external: false
+  enable_step_disturbance: false
+  enable_target_maneuver: false
+perturbation:
+  mass_scale_range:
+  - 1.0
+  - 1.0
+  inertia_scale_range:
+  - 1.0
+  - 1.0
+  offdiag_perturbation_ratio: 0.0
+algo:
+  name: sac_residual_v3_stage45_eci
+  algorithm: sac
+  category: neural_rl
+  residual_mode: true
+  base_controller: pd
+  alpha_scale: 0.5
+  alpha_force_n: 0.25
+  alpha_torque_nm: 0.016
+  network:
+    obs_dim: 18
+    act_dim: 6
+    hidden_dims:
+    - 128
+    - 128
+    activation: relu
+    output_activation: tanh
+    zero_init_output: true
+    init_log_std_bias: -2.0
+    actor_arch: decoupled
+    critic_hidden_dims:
+    - 256
+    - 256
+  reward:
+    w_r: 2.0
+    k_r: 0.1
+    w_theta: 2.0
+    k_theta: 2.0
+    w_v: 0.2
+    w_omega: 0.5
+    w_u: 0.06
+    w_du: 0.08
+    w_fov_bonus: 0.5
+    w_fov_penalty: 1.0
+    w_range_penalty: 0.5
+    diverge_penalty: 20.0
+    w_theta_fine: 0.8
+    k_theta_fine: 18.0
+    fov_margin_shaping: true
+  train:
+    total_steps: 90000
+    batch_size: 256
+    buffer_size: 1000000
+    gamma: 0.98
+    tau: 0.01
+    actor_lr: 0.0001
+    critic_lr: 0.0004
+    alpha_lr: 8.0e-05
+    auto_entropy_tuning: true
+    warmup_steps: 0
+    eval_interval_steps: 2500
+    curriculum_enabled: true
+    domain_randomization_enabled: true
+    seeds:
+    - 42
+    - 101
+    - 2026
+    action_repeat: 5
+    init_alpha: 0.01
+    eq_anchor_weight: 2.5
+    actor_warmup_steps: 500
+    stage_critic_warmup_steps: 300
+    warmup_residual_std: 0.12
+    reward_baseline: 4.8
+    reward_scale: 1.0
+    deploy_action_repeat: 5
+    curriculum_profile: v3_eci
+    alpha_max: 0.015
+    att_manifold_anchor_weight: 2.0
+    caps_lambda_t: 1.0
+    caps_lambda_s: 0.4
+    caps_noise_std: 0.035
+    pareto_eval: true
+    actor_lr_end: 2.0e-05
+    resume_warmup_steps: 1000
+    nominal_anchor_prob: 0.22
+    obs_noise_enabled: true
+    obs_noise_zero_prob: 0.3
+    obs_noise_pos_std_m: 0.07
+    obs_noise_vel_std_mps: 0.007
+    obs_noise_att_std_deg: 0.07
+    obs_noise_omega_std_rad_s: 0.0007
+    actuator_fault_prob: 0.35
+    actuator_fault_scale_min: 0.68
+    actuator_fault_start_s_range:
+    - 15.0
+    - 100.0
+  att_alpha_min_nm: 0.004
+  att_alpha_gate_deg: 10.0
+  estimator_type: ca_kf
+  estimator_q_accel: 1.5e-05
+  estimator_r_pos: 0.0025
+  estimator_r_vel: 2.5e-05
+  estimator_tau_s: 20.0
+scenario:
+  orbit_model: dual_eci
