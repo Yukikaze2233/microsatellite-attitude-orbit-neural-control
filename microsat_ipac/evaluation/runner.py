@@ -23,6 +23,8 @@ from numpy.typing import NDArray
 
 # 导入 Layer 2 controllers 以确保 pd / smc / mpc 完成全局注册（零 PyTorch 依赖）
 import microsat_ipac.controllers as _controllers  # noqa: F401
+from microsat_ipac.controllers.base import BaseController
+from microsat_ipac.controllers.cbf_safety_filter import build_safety_filter
 from microsat_ipac.core.config import ActuatorLimits, MicroSatConfig, ObservationConfig
 from microsat_ipac.core.config_loader import (
     ConfigValidationError,
@@ -81,6 +83,7 @@ class ControllerSpec:
     params: Mapping[str, Any] | None = None
     checkpoint_path: Path | None = None
     device: str = "cpu"
+    safety_filter: str | None = None
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -98,10 +101,11 @@ class ControllerSpec:
         name: str,
         *,
         params: Mapping[str, Any] | None = None,
+        safety_filter: str | None = None,
     ) -> ControllerSpec:
         """由经典控制器注册名（``pd`` / ``smc`` / ``mpc``）构造规格。"""
         clean = name.strip().lower()
-        return cls(name=clean, kind=clean, params=params)
+        return cls(name=clean, kind=clean, params=params, safety_filter=safety_filter)
 
     @classmethod
     def from_checkpoint(
@@ -110,6 +114,7 @@ class ControllerSpec:
         checkpoint_path: str | Path,
         *,
         device: str = "cpu",
+        safety_filter: str | None = None,
     ) -> ControllerSpec:
         """由发行推理权重 ``.pt`` 构造 ``rl_policy`` 规格。"""
         return cls(
@@ -117,6 +122,7 @@ class ControllerSpec:
             kind="rl_policy",
             checkpoint_path=Path(checkpoint_path),
             device=device,
+            safety_filter=safety_filter,
         )
 
 
@@ -550,6 +556,8 @@ class BenchmarkRunner:
         self,
         spec: str | ControllerSpec | Controller,
         nominal_cfg: MicroSatConfig,
+        *,
+        obs_cfg: ObservationConfig | None = None,
     ) -> tuple[str, Controller]:
         """由控制器短名、``ControllerSpec`` 或已构造实例解析 ``(display_name, controller)``。"""
         if isinstance(spec, Controller):
@@ -567,14 +575,22 @@ class BenchmarkRunner:
                 name=ctrl_spec.name,
                 device=ctrl_spec.device,
             )
-            return ctrl_spec.name, ctrl
+        else:
+            params = (
+                ctrl_spec.params
+                if ctrl_spec.params is not None
+                else self._load_classic_params(ctrl_spec.kind)
+            )
+            ctrl = build_controller(ctrl_spec.kind, nominal_cfg, params)
 
-        params = (
-            ctrl_spec.params
-            if ctrl_spec.params is not None
-            else self._load_classic_params(ctrl_spec.kind)
-        )
-        ctrl = build_controller(ctrl_spec.kind, nominal_cfg, params)
+        if ctrl_spec.safety_filter is not None:
+            if not isinstance(ctrl, BaseController):
+                raise TypeError(
+                    f"控制器 '{ctrl_spec.name}' 非 BaseController 子类，无法挂载安全滤子。"
+                )
+            ctrl.set_safety_filter(
+                build_safety_filter(ctrl_spec.safety_filter, nominal_cfg, obs_cfg=obs_cfg)
+            )
         return ctrl_spec.name, ctrl
 
     def _assemble_episode(
@@ -663,7 +679,7 @@ class BenchmarkRunner:
             seed=run_seed,
             orbit_model=orbit_model,
         )
-        ctrl_name, ctrl_inst = self.build_controller(controller, nominal_cfg)
+        ctrl_name, ctrl_inst = self.build_controller(controller, nominal_cfg, obs_cfg=obs_cfg)
 
         dt_ctrl = nominal_cfg.timing.dt_ctrl
         n_steps = max(1, round(run_duration / dt_ctrl))

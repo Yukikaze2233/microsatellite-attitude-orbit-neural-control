@@ -36,8 +36,14 @@ from microsat_ipac.evaluation import (
 )
 
 
-def _parse_rl_checkpoint_arg(raw: str, *, device: str) -> ControllerSpec:
+def _parse_rl_checkpoint_arg(
+    raw: str, *, device: str, default_safety_filter: str | None = None
+) -> ControllerSpec:
     text = raw.strip()
+    sf = default_safety_filter
+    if "@" in text:
+        text, sf_raw = text.rsplit("@", 1)
+        sf = sf_raw.strip() or sf
     if "=" in text:
         label, path_str = text.split("=", 1)
         label = label.strip()
@@ -47,7 +53,18 @@ def _parse_rl_checkpoint_arg(raw: str, *, device: str) -> ControllerSpec:
         label = path.stem
     if not label:
         raise ValueError(f"无效的 --rl-checkpoint 参数 '{raw}'：控制器名称不能为空。")
-    return ControllerSpec.from_checkpoint(label, path, device=device)
+    return ControllerSpec.from_checkpoint(label, path, device=device, safety_filter=sf)
+
+
+def _parse_classic_arg(raw: str, *, default_safety_filter: str | None = None) -> ControllerSpec:
+    text = raw.strip()
+    sf = default_safety_filter
+    if "@" in text:
+        base, sf_raw = text.rsplit("@", 1)
+        sf = sf_raw.strip() or sf
+        base = base.strip().lower()
+        return ControllerSpec(name=f"{base}_{sf}", kind=base, safety_filter=sf)
+    return ControllerSpec.from_name(text, safety_filter=sf)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -85,6 +102,13 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="可选限制多组蒙特卡洛场景（如 s3_robust_dr）的最大运行次数。",
+    )
+    parser.add_argument(
+        "--safety-filter",
+        type=str,
+        default=None,
+        choices=["fov_cbf"],
+        help="可选全局运行时安全滤子（如 fov_cbf）；亦可单控器用 NAME=PATH@fov_cbf 指定。",
     )
     parser.add_argument(
         "--device",
@@ -129,9 +153,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     """运行统一评测矩阵并导出 JSON/CSV/Markdown 三线表与全套 300 DPI 中文论文图。"""
     args = build_parser().parse_args(argv)
 
-    specs: list[ControllerSpec] = [ControllerSpec.from_name(c) for c in (args.controllers or [])]
+    specs: list[ControllerSpec] = [
+        _parse_classic_arg(c, default_safety_filter=args.safety_filter)
+        for c in (args.controllers or [])
+    ]
     for raw_ckpt in args.rl_checkpoint:
-        specs.append(_parse_rl_checkpoint_arg(raw_ckpt, device=args.device))
+        specs.append(
+            _parse_rl_checkpoint_arg(
+                raw_ckpt, device=args.device, default_safety_filter=args.safety_filter
+            )
+        )
     if not specs:
         raise ValueError(
             "至少需要指定一个经典控制器（--controllers）或 RL 权重（--rl-checkpoint）。"
